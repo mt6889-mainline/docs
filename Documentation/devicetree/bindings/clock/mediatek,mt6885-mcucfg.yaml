@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/clock/mediatek,mt6885-mcucfg.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: MediaTek MT6885 CPU and cache coherent interconnect clocks
+
+maintainers:
+  - linux-mediatek@lists.infradead.org
+
+description: |
+  MCUCFG switches the Cortex-A55 cluster, the four Cortex-A77 cores and
+  the CCI between their PLLs and a 26 MHz reference. All four Cortex-A77
+  PLLs must run at the same rate. The clock identifiers are defined in
+  dt-bindings/clock/mediatek,mt6893-clk.h.
+
+properties:
+  compatible:
+    const: mediatek,mt6885-mcucfg
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Cortex-A55 cluster PLL
+      - description: First Cortex-A77 PLL
+      - description: Second Cortex-A77 PLL
+      - description: Third Cortex-A77 PLL
+      - description: Fourth Cortex-A77 PLL
+      - description: CCI PLL
+      - description: 26 MHz reference used while retuning the PLLs
+
+  '#clock-cells':
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - '#clock-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/mediatek,mt6893-clk.h>
+    clock-controller@c53a000 {
+        compatible = "mediatek,mt6885-mcucfg";
+        reg = <0x0c53a000 0x1000>;
+        clocks = <&apmixed CLK_APMIXED_ARMPLL_LL>,
+                 <&apmixed CLK_APMIXED_ARMPLL_BL0>,
+                 <&apmixed CLK_APMIXED_ARMPLL_BL1>,
+                 <&apmixed CLK_APMIXED_ARMPLL_BL2>,
+                 <&apmixed CLK_APMIXED_ARMPLL_BL3>,
+                 <&apmixed CLK_APMIXED_CCIPLL>,
+                 <&clk26m>;
+        #clock-cells = <1>;
+    };
