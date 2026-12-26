@@ -5,6 +5,24 @@ MT6889Z/CZA. LK boots the kernel directly. Use this build only on this
 model. The firmware's root compatible string identifies an entire SoC
 family, and the board configuration assumes the CPH2201 memory map.
 
+## Workspace layout
+
+Keep `linux-7.4/` and `docs-mt6889/` side by side in the project directory.
+Use the `clean/mt6889` kernel branch with the `mt6889/docs` branch here.
+The project-level `reno5pro` symlink points to [the tools](reno5pro/).
+Run the commands below from the project directory. Building an image
+leaves the phone untouched. Running `test.sh` flashes the boot partition.
+
+The [device tree schemas](Documentation/devicetree/bindings/) and
+[IIO documentation](Documentation/iio/) mirror paths in Linux 7.4.
+They are complete files, including the port's updates to existing files.
+For schema checks, overlay this repository's `Documentation/` directory
+on a disposable copy of the kernel tree. A normal build needs no overlay.
+
+The original history through `530579303` is on `mainline/mt6889-old`.
+The separate `old/mt6889` backup also contains the paused CPU, DRAM,
+sleep and display experiments. The results below predate those experiments.
+
 ## Run the existing images
 
 Start in rooted Android with USB debugging authorized. The tools below
@@ -93,6 +111,10 @@ checks the RTC and samples the active CRTC at startup, after regulator
 cleanup and after the video power cycles. It also arms a 75-second
 emergency restart. A hardware lockup can still require the buttons.
 The `arch-test` target retains the earlier LK display path.
+
+The `arch-radios-test` and `arch-video-test` targets extend the v2 build
+with separate radio and codec configurations. They use cached files from
+the handset. Keep those files in `.work/device/` and out of both repositories.
 
 Set `TEST_S2IDLE=1` on a timed v2 build to exercise device suspend and
 then enter suspend-to-idle with a five-second RTC alarm. Expect two brief
