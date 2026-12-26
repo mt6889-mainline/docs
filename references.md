@@ -1,5 +1,11 @@
 # CPH2201 port references
 
+[Overview](README.md) · [Driver map](architecture.md) · [Hardware results](hardware.md)
+
+These are historical research notes and candidate changes. Commit IDs here
+refer to the named reference trees. The hardware results page records what
+has actually run on CPH2201.
+
 The local Xaga tree has 265 commits from Linux 7.3.6 (1a0388846138) to
 b4570b9b063b including Rubens merges. MT6891 has 80 from Linux 7.3.3
 (b3bcf04de) to db705ec9e. These are the useful changes by subsystem.

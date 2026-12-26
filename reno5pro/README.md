@@ -1,0 +1,49 @@
+# Reno5 Pro tool reference
+
+[Overview](../README.md) · [Build](../build.md) · [Boot and restore](../boot.md) · [Validation](../validation.md)
+
+Run host commands from the project root with `T=docs-mt6889/reno5pro`.
+The build and test scripts accept the [seven target names](../build.md#choose-one-target).
+Only `test.sh` and `restore.sh` write the handset boot partition.
+
+## Host commands
+
+| Tool | Function | Device access |
+| --- | --- | --- |
+| [backup.sh](backup.sh) | Save and verify the installed boot partition, serial and live FDT once | Reads rooted Android |
+| [sensor-calibration.sh](sensor-calibration.sh) | Read and verify the factory light, accelerometer and gyro words twice | Reads rooted Android |
+| [radio-firmware.py](radio-firmware.py) | `collect` stores a radio manifest and handset files. `install` stages verified copies into the ramdisk. | Android during collection |
+| [vcu-tools.py](vcu-tools.py) | `collect` resolves the running ARM32 video service's ELF dependencies. `install` verifies and stages the runtime. | Android during collection |
+| [phone-tools.py](phone-tools.py) | Cache the Termux shell, commands and linker for `test` and `shell` | Reads Android for missing files |
+| [build.sh](build.sh) | Configure, compile, check handoff, package, sign and hash a target | Local for prepared Arch targets |
+| [check-handoff.sh](check-handoff.sh) | Test kernel FDT conversion using `RENO_DISPLAY` and the saved Android tree | Local |
+| [watch.py](watch.py) | Monitor host sysfs for the matching ACM device for a specified number of seconds | Observes USB enumeration |
+| [test.sh](test.sh) | Verify Android and image state, enter LK, flash the selected image and reboot | **Writes boot** |
+| [restore.sh](restore.sh) | Verify the saved backup and fastboot target, then flash the original boot partition and reboot | **Writes boot** |
+| [extract-log.py](extract-log.py) | Read a 20 MiB expdb file and optionally compare it with an earlier dump | Local |
+| [check-boot.py](check-boot.py) | Read one extracted log. Use `--help` for optional test requirements. | Local |
+
+## Build helpers
+
+| Source | Responsibility |
+| --- | --- |
+| [env.sh](env.sh) | Source in Bash to set the workspace, LLVM toolchain, build directory and DTB name. Defines `kernel_make`. |
+| [ramdisk.sh](ramdisk.sh) | Create temporary root, install userspace, compile static helpers using kernel headers and nolibc, and emit a gzip-compressed newc archive. |
+| [arch-root.py](arch-root.py) and [arch-root.sha256](arch-root.sha256) | Fetch, verify and select the pinned Arch Linux ARM commands and libraries. |
+| [pack.py](pack.py) | Assemble the v2 payload from the verified stock template and selected build. The enclosing build script adds AVB metadata. |
+
+## On the phone
+
+| Source | Invocation and limits |
+| --- | --- |
+| [init.c](init.c) | Static `/init`, USB setup, display, hardware checks, shell lifecycle and reboot request |
+| [transfer.sh](transfer.sh) | `transfer list`, `get NAME`, `put PATH` and `attach` on the Arch RAM disk. [Eject on the host first](../boot.md#optional-ram-disk-transfer). |
+| [sensors.sh](sensors.sh) | `sensors` on an Arch NanoHub profile. Reports raw three-axis and light readings. |
+| [test-bt.c](test-bt.c) | Timed controller version, address and LE checks |
+| [test-wifi.c](test-wifi.c) | Timed station, power-save and passive scan checks without association |
+| [test-jpeg.c](test-jpeg.c) | Encode and decode two synthetic V4L2 JPEG frames |
+| [test-vcu-dma.c](test-vcu-dma.c) | Verify VCU work buffers before the service claims the device |
+
+PID 1 schedules the test binaries. Manually starting another instance can
+compete with the scheduled run or change the number of results in the log.
+The C files are compiled for the phone during the build.

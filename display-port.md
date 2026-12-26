@@ -1,10 +1,46 @@
 # From LK scanout to DRM on CPH2201
 
-The local MT6891 tree at db705ec9e uses the downstream MediaTek display
-stack. The useful starting point for the Reno5 Pro is the MT6885 display
-path in that stack, together with the OPPO panel sequence and the live
-CPH2201 device tree. Keep the LK console available until an independent
-DRM build can drive a new buffer, suspend and resume.
+[Overview](README.md) · [Hardware results](hardware.md) · [Validation](validation.md)
+
+The CPH2201 runs two display implementations. Both start with the panel
+already active in LK. The fixed-mode driver copies console damage into
+LK's scanout buffers. The v2 profiles use the MediaTek DRM driver and the
+OPPO ANA6705 panel driver. Use the v2 profile for refresh and resume work.
+
+## Current driver and mode selection
+
+The panel driver in `drivers/gpu/drm/panel/panel-oppo-ana6705.c` registers
+a four-lane command-mode DSI panel. It keeps LK's reset state, enables
+LDO3 and begins with the panel marked prepared and enabled. The initial
+modeset can inherit the bootloader brightness. The driver implements
+preparation, mode switching and brightness control for later transitions.
+
+| Panel mode | DRM clock | Panel setting | Evidence |
+| --- | --- | --- | --- |
+| 1080 × 2400, nominal 60 Hz | 163530 kHz | Preferred mode, command `0x60` with `0x00` | TE and DRM vblank measured near 60 Hz, including after wake |
+| 1080 × 2400, nominal 90 Hz | 251505 kHz | Alternate mode, command `0x60` with `0x10` | Mode and switch code present. Hardware cadence remains unverified. |
+
+The panel selects the higher mode after DSI powers on and the lower mode
+before DSI powers down. Boot 86 recorded 30 TE intervals at 60 Hz and
+seven vblank intervals in 116231 µs after the power tests, about 60.2 Hz.
+Brightness readback changed from 400 to 640. These are panel control units.
+
+## Reproducing the display checks
+
+1. Build `arch-v2-test` with `TEST_S2IDLE=0` for continuous display. Watch
+   the countdown through unused regulator cleanup and the three video
+   power cycles. Check for fresh vblank samples and unchanged brightness.
+2. Repeat with `TEST_S2IDLE=1`. Expect a device test, an RTC wake and a
+   brightness dip. Require a new frame completion on each enable, renewed
+   TE after resume and brightness readbacks of 400 and 640.
+3. For a future 90 Hz test, select the alternate mode with a DRM modesetting
+   client. Compare the requested mode, independent TE pulses and measured
+   vblank intervals. Exercise a return to 60 Hz and a suspend cycle. The
+   current RAM shell has no general modesetting client and the checker
+   expects 57–63 Hz. Use a separate 90 Hz expectation for that experiment.
+
+Use the [boot guide](boot.md) for testing and restoration. The remaining
+notes explain the source material and the original register mapping.
 
 ## What the five reference commits supply
 
@@ -33,10 +69,10 @@ The extended GCE driver lives under drivers/misc/mediatek/cmdq/mailbox.
 * The OPPO 4.19 driver in drivers/gpu/drm/panel, named
   oplus20131_samsung_ana6705_1080p_dsi_cmd.c, defines a 1080 by 2400
   command-mode panel with two 540 by 30 DSC slices per slice row. Its
-  two mode clocks are 163530 and 251505 kHz. Start with the first mode.
+  two mode clocks are 163530 and 251505 kHz. The first is preferred.
   The live panel node uses GPIOs 41, 42 and 29 for PM enable, reset and
-  bias, respectively, plus MT6360 LDO3 at 3 V. Preserve LK state until
-  the power sequence, PHY, DSC parameters and TE trigger are available.
+  bias, respectively, plus MT6360 LDO3 at 3 V. The v2 driver adopts the
+  initial LK state and programs the panel on later transitions.
 * OPPO and MT6891 use GCE v4 with 24 threads and address shift 3 for
   MT6885. MT6891 selects v5 for MT6895. The display engine is at
   0x10228000 on SPI 203 and the media engine is at 0x10318000 on SPI 205.
@@ -44,26 +80,18 @@ The extended GCE driver lives under drivers/misc/mediatek/cmdq/mailbox.
   mailbox binding takes thread and priority. A copied three-cell entry
   would give the timeout field the wrong meaning. The SoC mailbox and
   RPMsg transport are separate from display CMDQ.
-* The Reno5 Pro build already binds the 7.4 SMI common driver and two
-  display larbs. Keep a single owner for each block. The MT6893 IOMMU
+* The fixed-mode build binds the 7.4 SMI common driver and two display
+  larbs. The v2 build selects the downstream implementation. Keep a single owner for each block. The MT6893 IOMMU
   driver in 7.4 expects mediatek,mt6893-iommu-mm. The downstream
   mediatek,iommu_v0 nodes do not establish an equivalent mapping. Verify
   port IDs, address windows and buffer reachability before enabling
   translation on either live overlay. A registered SMI driver alone
   gives no evidence of IOMMU translation.
 
-## Handoff tests
+## Earlier handoff results
 
-1. Boots 26 and 27 verified the display GCE with a completion interrupt
-   and a bounded
-   wait for DSI0 frame completion. All 30 and 29 frames completed,
-   respectively, including updates after suspend-to-idle.
-2. Validate the MT6885 route selectors and both mutex module masks against
-   the live path. Keep existing SMI and Panfrost. MML post-processing can
-   wait until basic scanout works.
-3. Stage a new DMA buffer containing a known pattern. Verify its address
-   on both pipes, then stop LK refresh before DRM touches the mutex or
-   DSI host. Test one atomic flip, TE, frame completion and underflow.
-4. Verify cold panel initialization, brightness, blanking and repeated
-   suspend and resume. Exercise reboot to LK with a visible console.
-   Check the panel after a power cycle before enabling deep sleep.
+Boots 26 and 27 confirmed display GCE interrupts and bounded DSI0 frame
+completion waits. They completed all 30 and 29 transfers respectively,
+including updates after suspend-to-idle. Boot 31 recorded 340 completions
+for 340 transfers on the fixed-mode path. These counts belong to the LK
+scanout implementation. The v2 driver has separate frame and TE checks.
