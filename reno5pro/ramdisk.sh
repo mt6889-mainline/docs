@@ -58,6 +58,7 @@ if [[ $3 == arch-radios-test ]]; then
 fi
 "${compile[@]}" \
     -DVENDOR_DISPLAY=$([[ $3 == arch-v2-test || $3 == arch-video-test || $3 == arch-radios-test ]] && echo 1 || echo 0) \
+    -DTEST_CPU="${TEST_CPU:-0}" \
     -DTEST_AUDIO="${TEST_AUDIO:-0}" -DTIMEOUT="$1" -DTEST_S2IDLE="${TEST_S2IDLE:-0}" \
     -o "$r/init" "$RENO_TOOLS/init.c"
 (

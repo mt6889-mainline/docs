@@ -6,9 +6,57 @@ from pathlib import Path
 import re
 
 
+# CPH2201 MT6885T sign-off tables, ascending MHz and 6.25 mV selectors.
+# Keep these independent of the DT under test.
+CPU_OPPS = {
+    0: [(500, 104), (650, 104), (703, 106), (756, 108), (862, 111), (968, 115),
+        (1048, 120), (1181, 123), (1287, 126), (1393, 130), (1500, 134), (1625, 141),
+        (1708, 145), (1791, 149), (1895, 155), (2000, 160)],
+    4: [(730, 104), (825, 107), (921, 110), (1048, 113), (1176, 117), (1271, 120),
+        (1367, 123), (1526, 127), (1622, 130), (1750, 134), (1927, 139), (2068, 144),
+        (2245, 149), (2387, 153), (2529, 158), (2600, 160)],
+}
+CCI_OPPS = [(520, 104), (583, 107), (668, 111), (711, 112), (817, 117), (881, 120),
+            (945, 123), (1030, 127), (1115, 130), (1195, 134), (1256, 139), (1313, 143),
+            (1370, 147), (1426, 151), (1469, 155), (1540, 160)]
+
+
+def check_dvfs(log, check, require_cpu):
+    full = 'CPH2201 checking CPU and CCI DVFS' in log
+    rows = [tuple(map(int, line.split())) for line in
+            re.findall(r'CPH2201 DVFS ((?:\d+ ){7}\d+)$', log, re.MULTILINE)]
+    steps = range(32) if full or require_cpu else (0, 7, 15, 31)
+    expected = [(cpu, step) for cpu in CPU_OPPS for step in steps]
+    check('CPU DVFS sample order and count', [(r[0], r[1]) for r in rows] == expected)
+    for cpu, opps in CPU_OPPS.items():
+        samples = [r for r in rows if r[0] == cpu]
+        clocks = cci = rails = len(samples) == len(steps)
+        for step, (_, _, khz, hz, little, lsram, big, bsram) in zip(steps, samples):
+            mhz, selector = opps[min(step, 31 - step)]
+            bus_mhz, bus_sel = max(opp for opp in CCI_OPPS if opp[1] <= selector)
+            clocks &= 0 <= mhz * 1000 - khz <= 2
+            cci &= 0 <= bus_mhz * 1_000_000 - hz <= 1587
+            # The other policy is pinned at minimum. CCI shares the little rails.
+            ll = (bus_sel if cpu else selector) * 6250
+            bl = (selector if cpu else CPU_OPPS[4][0][1]) * 6250
+            rails &= (little, lsram, big, bsram) == (
+                ll, max(850000, ll + 100000), bl, max(850000, bl + 100000))
+        check(f'CPU{cpu} frequency readback', clocks)
+        check(f'CPU{cpu} CCI clock votes', cci)
+        check(f'CPU{cpu} processor and SRAM selectors on both clusters', rails)
+    check('CPU and CCI transition errors absent', not re.search(
+        r'CPUFreq transition failed|invalid rail pair|unsafe boot voltage|failed to scale |'
+        r'failed to re-parent |failed to set cci pll|failed to update the frequency', log))
+    if require_cpu or 'CPH2201 CPU load mask' in log:
+        load = re.search(r'CPH2201 CPU load mask 255 peak (\d+) (\d+) kHz$', log, re.MULTILINE)
+        check('Pinned work on all eight cores with schedutil', load is not None and
+              all(opps[0][0] * 1000 < int(load[i]) <= opps[-1][0] * 1000
+                  for i, opps in enumerate(CPU_OPPS.values(), 1)))
+
+
 def check_boot(log, require_input, require_s2idle=False, require_arch=False, require_kms=False,
                require_audio=False, require_sensors=False, require_radios=False,
-               require_wifi_scan=False):
+               require_wifi_scan=False, require_cpu=False):
     missing = []
 
     def check(label, passed):
@@ -101,6 +149,9 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
         check(f'CPU{cpu} cluster clock transitions', match is not None and
               0 < int(match[1]) < int(match[2]) and int(match[3]) >= 2)
         check(f'CPU{cpu} cluster cooling device', f'/type cpufreq-cpu{cpu}' in log)
+    dvfs = require_cpu or 'CPU and CCI DVFS' in log or 'CPH2201 DVFS ' in log
+    if dvfs:
+        check_dvfs(log, check, require_cpu)
     if 'CPH2201 checking intermediate CPU rate' in log:
         for cpu, khz, rail, uv in [(0, 1343249, '6_vbuck3', 812500), (4, 547499, '6_vbuck1', 650000)]:
             check(f'CPU{cpu} intermediate operating point',
@@ -207,7 +258,7 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
                              jobs, re.MULTILINE)
             check(f'{phase} GPU {governor} clock', rate is not None and
                   abs(int(rate[1]) - target) <= 1000)
-    if '6_vbuck3 selector' in log:
+    if dvfs or '6_vbuck3 selector' in log:
         for rail in ('6_vbuck1', '6_vbuck3', 'vsram_proc1', 'vsram_proc2'):
             check(f'post-cleanup CPU supply {rail}',
                   re.search(rf'CPH2201 {rail} [1-9]\d* uV enabled$', after, re.MULTILINE))
@@ -306,6 +357,8 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
+    parser.add_argument('--require-cpu', action='store_true',
+                        help='require both complete CPU sweeps, CCI, rail checks and pinned load')
     parser.add_argument('--require-input', action='store_true',
                         help='require a tap and both volume keys during this boot')
     parser.add_argument('--require-s2idle', action='store_true',
@@ -326,4 +379,4 @@ if __name__ == '__main__':
     raise SystemExit(not check_boot(args.log.read_text(), args.require_input, args.require_s2idle,
                                     args.require_arch, args.require_kms, args.require_audio,
                                     args.require_sensors, args.require_radios,
-                                    args.require_wifi_scan))
+                                    args.require_wifi_scan, args.require_cpu))

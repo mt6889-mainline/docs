@@ -480,85 +480,167 @@ out:
 	}
 }
 
-/* The policy workqueue applies scaling_min_freq changes asynchronously. */
-static int wait_policy_value(const char *attr, const char *expected)
+/* Pin the other cluster at its minimum to isolate each CCI vote. */
+static int cpu_rail_paths(char paths[][320])
 {
-	char value[32];
+	static const char *const rails[] = {
+		"6_vbuck3", "vsram_proc2", "6_vbuck1", "vsram_proc1"
+	};
+	struct dirent ent, *result;
+	DIR *dir = opendir("/sys/class/regulator");
+	char path[320], name[48];
+	unsigned int seen = 0;
 
-	for (int i = 0; i < 50; i++) {
-		if (read_value(attr, value, sizeof(value)))
-			return -1;
-		if (!strcmp(value, expected))
-			return 0;
-		msleep(5);
-	}
-	return -1;
-}
-
-static int check_middle_rate(int cpu)
-{
-	const char *target = cpu ? "547499" : "1343249";
-	char saved[32], line[96];
-	int ret;
-
-	put("/dev/kmsg", "CPH2201 checking intermediate CPU rate\n");
-	if (read_value("scaling_min_freq", saved, sizeof(saved)) ||
-	    put("scaling_min_freq", target))
+	if (!dir)
 		return -1;
-	ret = wait_policy_value("cpuinfo_cur_freq", target);
-	if (!ret) {
-		snprintf(line, sizeof(line), "CPH2201 policy%d intermediate %s kHz\n",
-			 cpu, target);
-		put("/dev/kmsg", line);
-		report_voltage("intermediate", cpu ? "6_vbuck1" : "6_vbuck3");
-	}
-	if (put("scaling_min_freq", saved) ||
-	    wait_policy_value("scaling_min_freq", saved) ||
-	    wait_policy_value("cpuinfo_cur_freq", saved)) {
-		put("/dev/kmsg", "CPH2201 CPUFreq minimum restore failed\n");
-		return -1;
-	}
-	return ret;
-}
-
-static void check_cpufreq(int cpu)
-{
-	char path[96], governor[32], low[32], high[32], line[192], transitions[32];
-	char min[32], max[32], restored[32];
-	int failed;
-
-	snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpufreq/policy%d", cpu);
-	if (chdir(path))
-		return;
-	if (read_value("scaling_governor", governor, sizeof(governor)) ||
-	    read_value("cpuinfo_min_freq", min, sizeof(min)) ||
-	    read_value("cpuinfo_max_freq", max, sizeof(max)))
-		goto out;
-	if (TIMEOUT) {
-		failed = put("scaling_governor", "powersave") ||
-			 read_value("cpuinfo_cur_freq", low, sizeof(low));
-		if (!failed && !cpu)
-			report_voltage("powersave", "6_vbuck3");
-		failed = failed || check_middle_rate(cpu) ||
-			 put("scaling_governor", "performance") ||
-			 read_value("cpuinfo_cur_freq", high, sizeof(high));
-		if (!failed && !cpu)
-			report_voltage("performance", "6_vbuck3");
-		if (put("scaling_governor", governor) ||
-		    read_value("scaling_governor", restored, sizeof(restored)) ||
-		    strcmp(governor, restored) || failed || strcmp(low, min) ||
-		    strcmp(high, max) || !strcmp(low, high)) {
-			put("/dev/kmsg", "CPH2201 CPUFreq transition failed\n");
-			goto out;
+	while (!readdir_r(dir, &ent, &result) && result) {
+		if (ent.d_name[0] == '.')
+			continue;
+		snprintf(path, sizeof(path), "/sys/class/regulator/%s/name", ent.d_name);
+		if (read_value(path, name, sizeof(name)))
+			continue;
+		for (int i = 0; i < ARRAY_SIZE(rails); i++) {
+			if (strcmp(name, rails[i]))
+				continue;
+			snprintf(paths[i], 320, "/sys/class/regulator/%s/microvolts", ent.d_name);
+			seen |= 1U << i;
 		}
 	}
-	if (!read_value("stats/total_trans", transitions, sizeof(transitions))) {
-		snprintf(line, sizeof(line),
-			 "CPH2201 policy%d %s %s-%s kHz governor %s transitions %s\n",
-			 cpu, TIMEOUT ? "verified" : "range", min, max, governor, transitions);
+	closedir(dir);
+	return seen == 15 ? 0 : -1;
+}
+
+static int sweep_cluster(int cpu, char rails[][320])
+{
+	char freqs[256], target[24], actual[24], cci[24], line[160], uv[4][24];
+	char *p = freqs, *end;
+	int rates[16];
+
+	if (read_value("scaling_available_frequencies", freqs, sizeof(freqs)))
+		return -1;
+	for (int n = 0; n < ARRAY_SIZE(rates); n++) {
+		rates[n] = strtol(p, &end, 10);
+		if (end == p || rates[n] <= (n ? rates[n - 1] : 0))
+			return -1;
+		p = end;
+	}
+	if (atoi(p))
+		return -1;
+	for (int n = 0; n < 32; n++) {
+		int idx = n < 16 ? n : 31 - n;
+
+		if (!TEST_CPU && n != 0 && n != 7 && n != 15 && n != 31)
+			continue;
+		snprintf(target, sizeof(target), "%d", rates[idx]);
+		if (put("scaling_setspeed", target) ||
+		    read_value("cpuinfo_cur_freq", actual, sizeof(actual)) ||
+		    abs(atoi(actual) - rates[idx]) > 2 ||
+		    read_value("/sys/class/devfreq/cci/cur_freq", cci, sizeof(cci)))
+			return -1;
+		for (int i = 0; i < 4; i++)
+			if (read_value(rails[i], uv[i], sizeof(uv[i])))
+				return -1;
+		snprintf(line, sizeof(line), "CPH2201 DVFS %d %d %s %s %s %s %s %s\n",
+			 cpu, n, actual, cci, uv[0], uv[1], uv[2], uv[3]);
 		put("/dev/kmsg", line);
 	}
-out:
+	return 0;
+}
+
+/* Run a bounded integer self-test on each CPU with schedutil in control. */
+static void check_cpu_load(void)
+{
+	pid_t workers[8];
+	unsigned int passed = 0;
+	char line[128], path[128], freq[24];
+	int peak[2] = {};
+
+	for (int i = 0; i < ARRAY_SIZE(workers); i++) {
+		workers[i] = fork();
+		if (!workers[i]) {
+			unsigned long mask = 1UL << i;
+			unsigned int cpu, x = 1;
+
+			if (__nolibc_syscall3(__NR_sched_setaffinity, 0, sizeof(mask), &mask))
+				_exit(1);
+			for (int n = 0; n < (1 << 25); n++) {
+				x ^= x << 13;
+				x ^= x >> 17;
+				x ^= x << 5;
+			}
+			if (__nolibc_syscall3(__NR_getcpu, &cpu, NULL, NULL) || cpu != i ||
+			    x != 3604352453U)
+				_exit(1);
+			_exit(0);
+		}
+	}
+	for (int sample = 0; sample < 20; sample++) {
+		for (int i = 0; i < 2; i++) {
+			snprintf(path, sizeof(path),
+				 "/sys/devices/system/cpu/cpufreq/policy%d/cpuinfo_cur_freq", i * 4);
+			if (!read_value(path, freq, sizeof(freq)) && atoi(freq) > peak[i])
+				peak[i] = atoi(freq);
+		}
+		msleep(5);
+	}
+	for (int i = 0; i < ARRAY_SIZE(workers); i++) {
+		int status;
+
+		if (workers[i] > 0 && waitpid(workers[i], &status, 0) == workers[i] && !status)
+			passed |= 1U << i;
+	}
+	snprintf(line, sizeof(line), "CPH2201 CPU load mask %u peak %d %d kHz\n",
+		 passed, peak[0], peak[1]);
+	put("/dev/kmsg", line);
+}
+
+static void check_cpufreq(void)
+{
+	char paths[2][96], gov[2][32], low[2][32], high[2][32], rails[4][320];
+	char line[160], transitions[32], restored[32];
+	int saved = 0, failed = 1;
+
+	if (TIMEOUT) {
+		put("/dev/kmsg", TEST_CPU ? "CPH2201 checking CPU and CCI DVFS\n" :
+		    "CPH2201 sampling CPU and CCI DVFS\n");
+		if (cpu_rail_paths(rails))
+			goto restore;
+	}
+	for (int i = 0; i < 2; i++) {
+		snprintf(paths[i], sizeof(paths[i]), "/sys/devices/system/cpu/cpufreq/policy%d", i * 4);
+		if (chdir(paths[i]) || read_value("scaling_governor", gov[i], sizeof(gov[i])) ||
+		    read_value("cpuinfo_min_freq", low[i], sizeof(low[i])) ||
+		    read_value("cpuinfo_max_freq", high[i], sizeof(high[i])))
+			goto restore;
+		saved++;
+		if (TIMEOUT && (put("scaling_governor", "userspace") ||
+				put("scaling_setspeed", low[i])))
+			goto restore;
+	}
+	if (TIMEOUT)
+		for (int i = 0; i < 2; i++)
+			if (chdir(paths[i]) || sweep_cluster(i * 4, rails))
+				goto restore;
+	failed = 0;
+restore:
+	for (int i = 0; i < saved; i++) {
+		if (chdir(paths[i]) || (TIMEOUT && put("scaling_governor", gov[i])) ||
+		    read_value("scaling_governor", restored, sizeof(restored)) ||
+		    strcmp(gov[i], restored) ||
+		    read_value("stats/total_trans", transitions, sizeof(transitions))) {
+			failed = 1;
+			continue;
+		}
+		snprintf(line, sizeof(line),
+			 "CPH2201 policy%d %s %s-%s kHz governor %s transitions %s\n",
+			 i * 4, TIMEOUT && !failed ? "verified" : "range", low[i], high[i],
+			 restored, transitions);
+		put("/dev/kmsg", line);
+	}
+	if (failed)
+		put("/dev/kmsg", "CPH2201 CPUFreq transition failed\n");
+	else if (TIMEOUT && TEST_CPU)
+		check_cpu_load();
 	chdir("/");
 }
 
@@ -952,8 +1034,7 @@ static void report_hardware(void)
 	report_driver("spmi-mtk");
 	report_rails();
 	report_idle();
-	check_cpufreq(0);
-	check_cpufreq(4);
+	check_cpufreq();
 	report_class("thermal", "type");
 	report_class("thermal", "cdev0_trip_point");
 	report_driver("mt6360-regulator");
