@@ -1,0 +1,170 @@
+# Validate a build and read its boot log
+
+[Overview](README.md) · [Hardware evidence](hardware.md) · [Troubleshooting](troubleshooting.md)
+
+A successful build checks the image layout. A timed boot checks the device.
+Each test below describes the evidence to keep and the limits of that evidence.
+
+## Host checks without flashing
+
+Start in the workspace. Use the current build outputs for the profile you
+want to check. Each handoff run uses the same temporary files, so run them
+one at a time.
+
+```bash
+cd /mnt/kernelstuff/project-mainline
+T=docs-mt6889/reno5pro
+RENO_DISPLAY=v2 bash "$T/check-handoff.sh"
+```
+
+| `RENO_DISPLAY` | Expected build | Additional checks |
+| --- | --- | --- |
+| `lk` | `.work/kernel` | LK scanout range and display refresh node |
+| `v2` | `.work/vendor` | DRM register ranges, display and codec memory routes |
+| `video` | `.work/video` | v2 board with the video device tree |
+| `radios` | `.work/radio` | v2 plus radio registers, interrupts and reserved DMA memory |
+
+[check-handoff.sh](reno5pro/check-handoff.sh) compares the standalone DTB
+with the embedded board DTB. It compiles the actual kernel fixup against
+libfdt on the host and feeds it the saved handset tree. On this unit the
+last line reports 30 matched reservations plus memory and initrd bounds.
+An additional case removes the panel and calibration tags and checks that
+the affected devices stay disabled. The test cannot observe the live panel.
+
+## Extract one boot
+
+LK can relay the console into the Android `expdb` partition on warm reboot.
+Read it from rooted Android after [restoring and verifying Android](boot.md).
+A baseline dump before the flash helps exclude stale records. Both dumps
+are private and must belong to the same handset.
+
+The following function runs on the host. It only reads the phone. Define
+it in the same terminal before taking either snapshot.
+
+```bash
+cd /mnt/kernelstuff/project-mainline
+T=docs-mt6889/reno5pro
+umask 077
+save_cph2201_expdb() {
+    local serial snapshot
+    serial=$(cat .work/device/serial) || return 1
+    snapshot=$(mktemp .work/device/expdb.XXXXXXXX) || return 1
+    adb -s "$serial" exec-out su -c 'cat /dev/block/by-name/expdb' >"$snapshot" || return 1
+    test "$(stat -c %s "$snapshot")" = 20971520 || return 1
+    printf '%s\n' "$snapshot"
+}
+```
+
+Optionally run `before=$(save_cph2201_expdb)` **before** the test and keep
+that terminal open. Once Android has been restored, run the following.
+Stop on a failed read or extraction. Check that exactly one boot is present.
+
+```bash
+after=$(save_cph2201_expdb) && test -n "$after" && (
+    if test -n "${before:-}"; then
+        python3 "$T/extract-log.py" "$after" "$before"
+    else
+        python3 "$T/extract-log.py" "$after"
+    fi
+) >"$after.log" && grep -c 'Booting Linux on physical CPU' "$after.log"
+```
+
+Use `log="$after.log"` for the examples below. Alternatively set `log` to
+an existing extracted console. The extractor looks for the 7.4.0-reno5pro
+banner within the first 512 bytes of a boot record and takes consecutive
+timestamped lines, up to 63,488 bytes. Missing early lines, a different
+release string or a wrapped log can prevent extraction. Keep raw snapshots
+local. Never combine separate boots to satisfy checks.
+
+## Check the timed run
+
+[check-boot.py](reno5pro/check-boot.py) consumes a single text log and
+exits nonzero on a failed check. Use the flags for the image that ran.
+An untimed shell lacks the timed cleanup sequence and cannot provide the
+same evidence. `SKIP` means the check was omitted or the event was absent.
+
+```bash
+python3 "$T/check-boot.py" --require-arch --require-kms "$log"
+```
+
+| Additional flag | Evidence required |
+| --- | --- |
+| `--require-arch` | Arch Bash check and a configured high-speed gadget with a timed RAM disk |
+| `--require-kms` | Active DSI scanout. The checker detects v2 from its DRM startup message. |
+| `--require-input` | A touch press and both volume keys during the timed loop |
+| `--require-s2idle` | Suspend-to-idle entry and an RTC wake after the device test |
+| `--require-audio` | Progress of capture DMA and an audio rail cycle |
+| `--require-sensors` | SCP startup and two reading sets for all four NanoHub channels |
+| `--require-radios` | Connectivity startup, Wi-Fi readiness and Bluetooth HCI replies |
+| `--require-wifi-scan` | Passive reception and successful interface cycles on the current radio profile |
+
+### Reproduce the radio result
+
+On this workspace, the following command rechecks the saved boot 86 log.
+For another run replace the path with its extracted log. The image used
+`TEST_AUDIO=1` and `TEST_S2IDLE=1`.
+
+```bash
+python3 "$T/check-boot.py" --require-arch --require-kms \
+    --require-s2idle --require-audio --require-sensors \
+    --require-radios --require-wifi-scan out/boot-86.log
+```
+
+Boot 86 yields 108 passes, three skipped manual inputs and zero failures.
+The station cycled up and down three times, toggled power saving and
+received beacons on both bands. The middle scan overlapped the Bluetooth
+check. This procedure never joins a network or pairs a device.
+
+### Check JPEG and H.264 separately
+
+The general checker does **not** establish that H.264 works. Inspect the
+video-specific messages as well. These commands read the saved boot 77 log.
+
+```bash
+python3 "$T/check-boot.py" --require-arch --require-kms out/boot-77.log
+grep -E 'VCU DMA|mtk-vcu:|mtk-vcu-test:|JPEG hardware round-trip' out/boot-77.log
+```
+
+| Stage | Boot 77 observation | Meaning |
+| --- | --- | --- |
+| VCU DMA | Allocation, alias and bounds checks passed | Work buffers were accessible |
+| Service | Both format tables included H.264 | The ARM32 service answered discovery requests |
+| H.264 | Both opens returned `-EIO` | No session reached frame submission |
+| JPEG | Two 128 × 128 round trips, luma 48/208 and 208/48 | The separate V4L2 JPEG path encoded and decoded both patterns |
+
+The general result for boot 77 was 97 passes and four skips. To claim
+H.264 support, check actual encoded output in an independent decoder and
+compare decoded frames with a known input. A successful session open alone
+would still leave those checks outstanding.
+
+## Observations during a boot
+
+| Phase | Expected on the phone or in the log |
+| --- | --- |
+| Before USB | Kernel console, framebuffer check, Bash self-test and RTC check. The v2 sleep profile can blank twice here. |
+| USB ready | ACM appears. Tap the panel and press each volume key once. A v2 build with sleep enabled then tests brightness 400 and 640. |
+| Early and middle of countdown | Driver bindings, CPU policies, GPU jobs and profile-specific probes. The sensor helper runs twice. |
+| After roughly 31 seconds of loop time | Post-cleanup power, GPU and storage checks. v2 cycles the video engines three times. Optional audio checks run here. |
+| End | PID 1 requests the bootloader. The last expected kernel message includes `Restarting system with command 'bootloader'`. |
+
+On an Arch console the following commands only read state. Run `sensors`
+on v2 profiles when present. For a standardized timed run let the automatic
+sensor checks finish without adding manual samples.
+
+```bash
+cat /sys/devices/system/cpu/online
+cat /sys/power/mem_sleep
+cat /sys/class/backlight/ana6705/actual_brightness
+cat /sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq
+cat /sys/class/power_supply/*/status
+if command -v sensors >/dev/null; then sensors; fi
+```
+
+## Record a result
+
+Keep a private record of both Git revisions, target, build flags, image
+hash, boot identifier, pass/fail/skip counts, observed panel and input
+behavior, first unexpected event, and the post-restore hash comparison.
+Separate manual observations from kernel messages. Only publish redacted
+excerpts. Keep serials, radio addresses, factory data, keys, partition
+dumps and generated images out of Git.

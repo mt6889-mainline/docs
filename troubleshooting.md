@@ -1,0 +1,75 @@
+# Troubleshooting the CPH2201 port
+
+[Overview](README.md) · [Restore Android](boot.md#5-restore-the-installed-android-boot-image) · [Read logs](validation.md)
+
+**If the phone is already in fastboot with a test image installed**, use
+[the restore procedure](boot.md#5-restore-the-installed-android-boot-image).
+Rebooting alone runs the same installed image again. Keep recovery free
+of test images. Stop if the product, serial or backup does not match.
+
+## Identify the last successful step
+
+| Symptom | Check first | Next step |
+| --- | --- | --- |
+| Existing backup directory | Inspect the saved checksum, serial and live tree. | Reuse a verified snapshot for the same handset. Preserve incomplete or mismatched files for investigation. |
+| Package fetch or signature error | Check the exact archive, signature and hash in [the package list](reno5pro/arch-root.sha256). | Restore the matching cached package or obtain the pinned signed package. Leave verification enabled. |
+| Missing radio or video files | Confirm the target, cache manifest and matching handset. | Collect the [profile inputs](build.md#collect-profile-specific-inputs) from rooted Android. For video, check that `vpud` is running. |
+| Handoff assertion or DTB mismatch | Compare `RENO_DISPLAY`, the generated configuration and embedded board DTB. | Rebuild the chosen target and repeat the matching [host check](validation.md#host-checks-without-flashing). Do not flash a failed build. |
+| Image packer rejects layout | Check the template hash, AIK DT table, ramdisk size and load boundaries. | Use the original matching template and keep the image within the 32 MiB partition. Preserve all size checks. |
+| ADB disappears after flashing | Determine whether LK fastboot or USB ACM is present. | Use `watch.py` for Linux and `fastboot devices` for LK. ADB becomes available again in Android. |
+| Only the OPPO splash or a black screen | Look for ACM and the return to LK. A working serial console distinguishes a display failure from an early stall. | Let an attended timed boot finish. If it stalls, use the handset's hardware controls to enter fastboot and restore the backup. |
+| USB gadget appears but Bash does not | Check the port from `watch.py`, permissions and whether another program holds the port. | Open that port with picocom and press Enter. Save observations before the countdown expires. |
+| Serial works but no USB disk | Check for `USB RAM disk unavailable, keeping ACM` and confirm an Arch target. | The handset-tool profiles have no FAT helper. On Arch inspect the RAM disk and gadget messages. |
+| Restore reports a mismatch | Compare product, original checksum, saved serial and current device state. | Stop before another write. Do not replace the original image or edit the checksum to make a test pass. |
+| No new console found | Check the full 20 MiB length, previous snapshot, release string and whether the phone made a warm restart. | Keep the raw snapshots. A wrapped or truncated log may be unusable. Inspect serial output from the same run if available. |
+
+## Display and power
+
+**Planned blanks.** The v2 profiles with `TEST_S2IDLE=1` exercise device
+suspend, resume, then RTC wake from suspend-to-idle. The later 400 to 640
+brightness check should leave the console readable. On the default v2
+profile, `CPH2201 continuous display test` marks a run without deliberate
+blanking. Repeated blackouts during that run need investigation. Record
+when they occur relative to USB readiness and the video power checks.
+
+**Several display checks fail together.** The checker selects the v2
+rules when it finds `mediatek-drm-v2 14116000.display: DRM clients ready`.
+If the marker is missing, check the selected build and completeness of the
+log first. The fixed-mode driver uses `mtk_cmdq` and `mtk-smi-larb`. The v2
+path uses `mtk_cmdq_mbox` and `mtk-smi-larb-legacy`. A failure in the former
+checks can follow a missing v2 startup line. Investigate the first probe
+failure, then panel binding, frame completion, TE cadence and vblank.
+
+**Regulator messages.** A regulator switching off after its last consumer
+releases it can be expected. Compare its later state with the consumer's
+workload. For example, the capture test checks that VAUD18 turns on and
+returns to idle. The message `Not disabling unused regulators` indicates
+that unused regulator cleanup was skipped on that run. Check the kernel
+command line and the post-cleanup evidence before drawing conclusions.
+
+**Repeated power-controller errors.** Record the first domain, failing
+protection step and timeout phase. Review MDP bus clocks and the isolation
+bits shared with other powered-down domains. Compare the state before and
+after the three codec power cycles. A permanent power vote would hide the
+idle transition that needs verification.
+
+## Peripherals
+
+- **Wi-Fi** — Check Conninfra binding, calibration, DMA allocation,
+  regulatory database and firmware reset messages before evaluating scan
+  results. No DHCP lease is expected from the passive test.
+- **Bluetooth** — An HCI version response verifies local communication.
+  Pairing and audio require separate user-space tests.
+- **Video** — Check for DMA test failure before looking for the daemon.
+  PID 1 skips service startup after a failed buffer test. Use the
+  [codec checks](validation.md#check-jpeg-and-h264-separately) to distinguish
+  a failed H.264 session from a successful JPEG round trip.
+- **Sensors** — Look for `mt6885-nanohub` among the IIO device names.
+  An MT6360 ADC is a different device. Review the [units and calibration](Documentation/iio/mt6885-nanohub.rst)
+  before interpreting magnetic field or illumination values.
+- **Vibration** — The AW8697 ID transaction timed out on I²C9. The current
+  board disables the bus. A missing buzz is expected on this branch.
+
+For an issue report, include the target, kernel and tools commits, build
+flags, first failing message, recovery outcome and a short redacted log.
+Never attach the complete expdb dump or handset calibration.
