@@ -205,7 +205,8 @@ partition matched the backup.
 | GPU | Partial | Panfrost G77 completed WRITE_VALUE jobs across runtime suspend. The clock and voltage changed between 350 MHz at 625 mV and 836 MHz at 750 mV. Mesa rendering remains untested. |
 | MDP and video power | Works in timed tests | MDP shuts off at idle and wakes on demand. Both decoder and both encoder clock controllers and all four video SMI larbs passed three runtime PM cycles each on boots 61, 62 and 68. The MDP protection timeouts did not recur. |
 | Clocks and interconnect | Partial | MM and MDP gates, display CMDQ, SMI, DVFSRC and EMI interconnect drivers bind. Dynamic CCI and DRAM scaling remain incomplete. |
-| Hardware video | Pending | No decoded or encoded frame yet. Codec buffers still need IOMMU mappings and VCU integration. |
+| Hardware JPEG | Works in timed tests | On boot 77 the V4L2 encoder and decoder completed two 128 × 128 round trips with opposite luma patterns. |
+| H.264 video | Failing | On boot 77 the VCU passed DMA checks and reported H.264 in both format tables. Both session opens failed with -EIO before a frame could be submitted. |
 | UFS | Partial | Three logical units enumerated, including the 256 GB user unit. No filesystem mount or write test. |
 | USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. Host mode and writable transfers remain unverified. |
 | Pinctrl, GPIO and I²C | Partial | Active board devices include the touchscreen, volume keys and battery gauge. Other pins and buses are untested. |
