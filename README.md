@@ -5,6 +5,44 @@ MT6889Z/CZA. LK boots the kernel directly. Use this build only on this
 model. The firmware's root compatible string identifies an entire SoC
 family, and the board configuration assumes the CPH2201 memory map.
 
+## Hardware at a glance
+
+These results cover short tests on the CPH2201 with the Arch Linux ARM
+initramfs through boot 86. [See the test results](#hardware-status-on-cph2201)
+for measurements and limits.
+
+### 🟢 Working
+
+- LK boot, all eight CPU cores, 12 GiB RAM, chip identification and USB Bash
+- Touchscreen and volume keys
+- Accelerometer and gyroscope readings on demand
+- Hardware JPEG encoding and decoding, plus video engine power cycling
+
+### 🟡 Partially working
+
+| Component | What works | What remains |
+| --- | --- | --- |
+| Display | 60 Hz console, Linux logos, brightness and resume | Verify 90 Hz |
+| GPU | Panfrost jobs, clock scaling and voltage changes | Test Mesa rendering |
+| Power | CPU idle, limited scaling and RTC wake from suspend-to-idle | Full CPU voltage and frequency scaling, CCI and DRAM scaling, deep sleep |
+| Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
+| Wi-Fi | Passive scans on 2.4 and 5 GHz, power-save toggle | Connect, obtain an IP address and transfer data |
+| Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
+| Audio | Audio devices register and capture buffer advances | Verify microphone, speaker and headset sound |
+| USB | Serial console and read-only file transfer | Writable transfers and OTG host mode |
+| UFS | Linux detects the 256 GB storage device | Mount a filesystem and verify writes |
+| Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
+| GPIO, pin control and I²C | Touch, volume keys and battery gauge | Check remaining pins and buses |
+
+### 🔴 Not working
+
+- **H.264 encoding and decoding** both fail when opening a session.
+- **Vibration** is disabled because the AW8697 controller timed out during detection.
+
+**Untested or unconfirmed** features include the power key, torch, notification
+LED, proximity sensor, barometer, GPS, UART, SPI, camera, modem and fingerprint
+reader. The phone may lack a barometer or notification LED.
+
 ## Workspace layout
 
 Keep `linux-7.4/` and `docs-mt6889/` side by side in the project directory.
