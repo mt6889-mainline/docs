@@ -161,7 +161,7 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
             check(f'CPU{cpu} intermediate operating point',
                   f'CPH2201 policy{cpu} intermediate {khz} kHz' in log and
                   f'CPH2201 intermediate {rail} selector {uv} uV' in log)
-    if '6_vbuck3 selector' in log or 'vsram_proc2 1031250' in log:
+    if not dvfs and ('6_vbuck3 selector' in log or 'vsram_proc2 1031250' in log):
         check('little CPU supply scaling', all(
             f'CPH2201 {gov} 6_vbuck3 selector {uv} uV' in log
             for gov, uv in [('powersave', 800000), ('performance', 931250)]) and
