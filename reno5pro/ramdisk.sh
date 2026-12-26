@@ -42,7 +42,9 @@ compile=(clang/bin/clang --target=aarch64-linux-gnu -fuse-ld=lld -Os -static -no
     -isystem linux-7.4/tools/include/nolibc -isystem "$RENO_BUILD/usr/include")
 if [[ $3 == arch-video-test ]]; then
     python3 "$RENO_TOOLS/vcu-tools.py" install "$r"
-    "${compile[@]}" -o "$r/usr/bin/test-jpeg" "$RENO_TOOLS/test-jpeg.c"
+    for tool in test-jpeg test-vcu-dma; do
+        "${compile[@]}" -o "$r/usr/bin/$tool" "$RENO_TOOLS/$tool.c"
+    done
 fi
 if [[ $3 == arch-radios-test ]]; then
     python3 "$RENO_TOOLS/radio-firmware.py" install "$r"
