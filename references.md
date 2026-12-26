@@ -44,9 +44,12 @@ other domains that are still off.
 MT6891 7d6d196fa and 4279707b6 provide PMIF and LVTS references. The
 Reno5 Pro already imports the live thermal calibration. 12c8d724d and
 6c366e879 cover clock switching and serialized CPU/CCI regulator votes.
-Check each shared rail and intermediate parent before moving beyond
-post-PLL dividers. Android reports 16 points per domain with maxima
-of 2000, 2600 and 1540 MHz for little, big and CCI. Xaga 660612596dd5
+The CPH2201 sign-off data matches `FY_6885TTbl` in OPPO 4.19 under
+`drivers/misc/mediatek/base/power/cpufreq_v1/src/mach/mt6885/mtk_cpufreq_opp_pv_table.h`.
+The selector unit is 6.25 mV. The three tables contain 16 points each.
+Each CPU point requests the fastest CCI point at or below its voltage,
+following the voltage lookup in `mtk_cpufreq_main.c`. Boots 88 through 90
+confirmed the resulting rates and shared rail settings. Xaga 660612596dd5
 uses a DRAM floor. Establish the MT6885 DVFSRC firmware interface first.
 
 MT6891 374e71486 reads 14 EEM words and merges two big banks. OPPO's

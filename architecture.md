@@ -96,7 +96,8 @@ The panel driver contains a 90 Hz mode. The recorded validation covers
 
 | Area | Source locations and current boundary |
 | --- | --- |
-| CPU | `drivers/clk/mediatek/clk-mt6885-mcu.c` provides cluster divider changes. Board operating points limit frequencies. CPU idle uses PSCI. The big cluster still runs at fixed voltage. |
+| CPU | `drivers/clk/mediatek/clk-mt6885-mcu.c` parks each cluster on the 26 MHz reference before retuning. The four A77 PLLs switch together. `drivers/cpufreq/mediatek-cpufreq.c` controls voltage and frequency. CPU idle uses PSCI. |
+| CPU interconnect | `drivers/devfreq/mtk-cci-devfreq.c` follows the higher of the CPU policies’ required CCI operating points. The A55s and CCI share `6_vbuck3` and `vsram_proc2`. The A77s use `6_vbuck1` and `vsram_proc1`. |
 | Interconnect | `drivers/interconnect/mediatek/mt6885.c` describes EMI endpoints. `drivers/soc/mediatek/mtk-dvfsrc.c` preserves firmware control. Bandwidth requests alone do not prove a DRAM rate change. |
 | Multimedia power | `drivers/pmdomain/mediatek/mt6893-pm-domains.h` and `mtk-pm-domains.c` sequence power and shared bus protection. MDP gates must be available for linked codec transitions. |
 | Memory clients | `drivers/memory/mtk-smi-downstream.c` manages the v2 local arbiters. `drivers/iommu/mtk_iommu.c` routes codec traffic through the multimedia units. LK scanout retains its physical addressing. |
@@ -144,8 +145,9 @@ restores the Android partition.
 
 ## Maintaining the port
 
-Keep kernel commits on `clean/mt6889` and project tools, tests and written
-material on `mt6889/docs`. Binding documents mirror Linux paths under
+The CPU series is on `mainline/mt6889` above the `clean/mt6889` baseline.
+Project tools, tests and written material live on `mt6889/docs`.
+Binding documents mirror Linux paths under
 [Documentation](Documentation/). Headers consumed by the build remain in
 `linux-7.4/include/dt-bindings/`. For binding validation use the matching
 Linux 7.4 source with the external documents overlaid in a disposable copy.

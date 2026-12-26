@@ -91,12 +91,56 @@ python3 "$T/check-boot.py" --require-arch --require-kms "$log"
 | --- | --- |
 | `--require-arch` | Arch Bash check and a configured high-speed gadget with a timed RAM disk |
 | `--require-kms` | Active DSI scanout. The checker detects v2 from its DRM startup message. |
+| `--require-cpu` | Full CPU sweeps, CCI and supply readings, governor restoration and all eight pinned workers |
 | `--require-input` | A touch press and both volume keys during the timed loop |
 | `--require-s2idle` | Suspend-to-idle entry and an RTC wake after the device test |
 | `--require-audio` | Progress of capture DMA and an audio rail cycle |
 | `--require-sensors` | SCP startup and two reading sets for all four NanoHub channels |
 | `--require-radios` | Connectivity startup, Wi-Fi readiness and Bluetooth HCI replies |
 | `--require-wifi-scan` | Passive reception and successful interface cycles on the current radio profile |
+
+### Verify CPU and CCI scaling
+
+Use the kernel series through `768752ba7`. To build the boot 90 profile,
+run the following from the project directory after [host setup](build.md).
+
+```bash
+TEST_CPU=1 TEST_S2IDLE=0 TEST_AUDIO=0 bash "$T/build.sh" arch-v2-test &&
+    sha256sum -c out/boot-arch-v2-test.img.sha256
+```
+
+Follow [Boot and restore](boot.md) for a new run. The console should stay
+visible through the countdown. The loop prints a message every five
+seconds plus time spent on hardware checks. The video power checks on
+boot 90 added about two seconds to one interval. To recheck the saved
+result without flashing, run the checker against the text log.
+
+```bash
+python3 "$T/check-boot.py" --require-arch --require-kms --require-cpu \
+    --require-sensors out/boot-90.log
+```
+
+PID 1 sets both policies to userspace at minimum frequency. It raises and
+lowers one cluster at a time, then restores the original governors. Each
+`CPH2201 DVFS` row contains the policy CPU, step, CPU kHz, CCI Hz, A55
+processor and SRAM voltages, then A77 processor and SRAM voltages in µV.
+The checker compares the 64 rows against independent sign-off values and
+allows for PLL rounding. The CCI can hold the A55 supply above its own
+minimum when the big cluster requests a higher interconnect frequency.
+
+The final load check pins one short integer calculation to each CPU and
+checks every result. On boots 89 and 90 the mask was 255 and the observed
+peaks were 2000000 and 2600000 kHz. These short tests do not measure
+sustained throughput or thermal throttling.
+
+Boot 89 also checked scaling after resume. That profile used
+`TEST_S2IDLE=1 TEST_AUDIO=1` with two planned screen blanks and a
+brightness test. Recheck it separately with the following command.
+
+```bash
+python3 "$T/check-boot.py" --require-arch --require-kms --require-cpu \
+    --require-s2idle --require-audio --require-sensors out/boot-89.log
+```
 
 ### Reproduce the radio result
 

@@ -22,7 +22,7 @@ df -h .
 
 | Input | Purpose |
 | --- | --- |
-| `linux-7.4/` on `clean/mt6889` | Kernel, board descriptions and configurations |
+| `linux-7.4/` on `mainline/mt6889` at `768752ba7` or later | Kernel, board descriptions and configurations |
 | `docs-mt6889/` on `mt6889/docs` | Host tools, initramfs sources, tests and guides |
 | `clang/bin/` | LLVM tools for arm64 and static PID 1 |
 | `boot.img` | Exact v2 packaging template checked by [pack.py](reno5pro/pack.py) |
@@ -144,9 +144,13 @@ Only proceed after a successful build and checksum check.
 
 ### Timed checks
 
+- `TEST_CPU=1` sweeps both CPU clusters in both directions and runs a
+  short pinned workload on all eight cores. Default timed builds sample
+  four steps per cluster to conserve console log space. Use the
+  [CPU validation procedure](validation.md#verify-cpu-and-cci-scaling).
 - `TEST_S2IDLE=1` requests a device suspend test followed by RTC wake from
   suspend-to-idle. On v2 expect two planned blanks and a brightness test.
-  The fixed-mode timed path already tests device callbacks by default.
+  By default, both timed display profiles skip blanking and dimming.
 - `TEST_AUDIO=1` checks capture DMA progress and rail switching. It saves
   no recording. Microphone signal and speaker output need separate tests.
 - Shell targets skip timed sleep tests. The paused deep-sleep changes are

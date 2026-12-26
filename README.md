@@ -8,12 +8,13 @@ family, and the board configuration assumes the CPH2201 memory map.
 ## Hardware at a glance
 
 These results cover short tests on the CPH2201 with the Arch Linux ARM
-initramfs through boot 86. [See the test results](hardware.md)
+initramfs through boot 90. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
 
 - LK boot, all eight CPU cores, 12 GiB RAM, chip identification and USB Bash
+- CPU idle, voltage and frequency scaling on both clusters, and CCI scaling
 - Touchscreen and volume keys
 - Accelerometer and gyroscope readings on demand
 - Hardware JPEG encoding and decoding, plus video engine power cycling
@@ -24,7 +25,7 @@ for measurements and limits.
 | --- | --- | --- |
 | Display | 60 Hz console, Linux logos, brightness and resume | Verify 90 Hz |
 | GPU | Panfrost jobs, clock changes and voltage scaling | Test Mesa rendering |
-| Power | CPU idle, limited scaling and RTC wake from suspend-to-idle | Full CPU voltage and frequency scaling, CCI and DRAM scaling, deep sleep |
+| System power | RTC wake from suspend-to-idle | Dynamic DRAM scaling and deep sleep |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
 | Wi-Fi | Passive scans on 2.4 and 5 GHz, power-save toggle | Connect, obtain an IP address and transfer data |
 | Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
@@ -66,7 +67,9 @@ partition.** The original Android image must be restored separately.
 ## Workspace layout
 
 Keep `linux-7.4/` and `docs-mt6889/` side by side in the project directory.
-Use the `clean/mt6889` kernel branch with the `mt6889/docs` branch here.
+Boots 89 and 90 used the five CPU commits through `768752ba7` on `mainline/mt6889`
+with the tools on `mt6889/docs`. The earlier `clean/mt6889` baseline at
+`631ed06eb` has divider-only CPU scaling.
 The project-level `reno5pro` symlink points to [the tools](reno5pro/).
 Run host commands from the project directory. Running `test.sh` flashes the boot partition.
 
@@ -78,5 +81,5 @@ on a disposable copy of the kernel tree. A normal build needs no overlay.
 
 The original history through `530579303` is on `mainline/mt6889-old`.
 The separate `old/mt6889` backup also contains the paused CPU, DRAM,
-sleep and display experiments. The hardware results predate
-those experiments.
+sleep and display experiments. Boots 88 through 90 tested the CPU changes
+separately from the experimental DRAM, sleep and display changes.

@@ -18,6 +18,14 @@ bands. The Bluetooth controller answered during the second scan. The
 complete log includes the return to LK. The restored Android boot
 partition matched the backup.
 
+[Boots 88 through 90](validation.md#verify-cpu-and-cci-scaling) covered all
+16 operating points on each CPU cluster and the CCI. Boot 88 passed 100
+checks with continuous display. Boot 89 passed 105 after an RTC wake at
+4124 ms. Boot 90 repeated the CPU sweep and pinned workload with the
+screen on. It passed 100 checks and skipped two sleep checks and three
+manual input checks. All three boots returned to LK with no failed
+checks. The restored Android boot partition matched its backup each time.
+
 Boot 68 supplied useful individual measurements, but its saved log lacks
 the initial boot marker and contains radio errors. Treat its observations
 as component evidence only. Boots 85 and 86 provide later radio results.
@@ -27,13 +35,14 @@ as component evidence only. Boots 85 and 86 provide later radio results.
 | Component | Status | Evidence and limits |
 | --- | --- | --- |
 | Boot, memory and chip ID | Works | LK starts Linux. All eight CPUs come online. Linux sees 12 GiB of RAM and detects the MT6885 family. Bash, uname and dmesg run from the initramfs. |
-| CPU and power | Partial | Both clusters enter PSCI power-down and switch between three divider settings. Little cluster runs at 895, 1343 and 1791 MHz with 800, 812.5 and 931.25 mV. Big cluster runs at 365, 547 and 730 MHz at 650 mV. Values are rounded. |
+| CPU | Works | All eight cores entered PSCI idle. The four A55s scaled from 500 to 2000 MHz and the four A77s from 730 to 2600 MHz. Both reached their maximums under schedutil with one worker pinned to each core. |
+| CPU interconnect (CCI) | Works | The CCI tracked both cluster votes across 520 to 1540 MHz. All 64 samples per boot matched the expected clocks and four supply selectors. |
 | Suspend | Partial | Device suspend and an RTC wake from suspend-to-idle after 4091 ms on IRQ 236 passed on boot 61. Deep sleep is unverified on this branch. |
-| Display | Partial | Downstream DRM v2 drives the 1080 × 2400 console and Linux logos. The ANA6705 panel measured about 60 Hz across resume. Brightness read back as 400 and 640 on boot 61. Boot 62 had no visible blanking. Boot 68 maintained 60 Hz and brightness 1023 across the video power tests. No 90 Hz result yet. |
+| Display | Partial | Downstream DRM v2 drives the 1080 × 2400 console and Linux logos. The ANA6705 panel measured about 60 Hz across resume. Brightness read back as 400 and 640 on boot 61. The console stayed visible on boot 90. All three refresh checks measured about 60 Hz and brightness stayed at 1023 across the video power tests. No 90 Hz result yet. |
 | Touch and volume keys | Works | Samsung S6SY792 touch and both volume keys delivered events on boot 28. The separate PMIC power key registers and still needs a press test. |
 | GPU | Partial | Panfrost G77 completed WRITE_VALUE jobs across runtime suspend. The clock and voltage changed between 350 MHz at 625 mV and 836 MHz at 750 mV. Mesa rendering remains untested. |
 | MDP and video power | Works in timed tests | MDP shuts off at idle and wakes on demand. Both decoder and both encoder clock controllers and all four video SMI larbs passed three runtime PM cycles each on boots 61, 62 and 68. The MDP protection timeouts did not recur. |
-| Clocks and interconnect | Partial | MM and MDP gates, display CMDQ, SMI, DVFSRC and EMI interconnect drivers bind. Dynamic CCI and DRAM scaling remain incomplete. |
+| Clocks and interconnect | Partial | MM and MDP gates, display CMDQ, SMI, DVFSRC and EMI interconnect drivers bind. Dynamic DRAM scaling remains unverified. |
 | Hardware JPEG | Works in timed tests | On boot 77 the V4L2 encoder and decoder completed two 128 × 128 round trips with opposite luma patterns. |
 | H.264 video | Failing | On boot 77 the VCU passed DMA checks and reported H.264 in both format tables. Both session opens failed with -EIO before a frame could be submitted. |
 | UFS | Partial | Three logical units enumerated, including the 256 GB user unit. No filesystem mount or write test. |
@@ -61,8 +70,11 @@ longer needs a permanent power vote. Actual battery savings remain
 unmeasured. See [power and performance references](references.md#power-and-performance).
 
 LK places the kernel at 0x40080000, which produces a nonfatal alignment
-warning. Deep sleep, voltage scaling across the full CPU and GPU ranges,
-CCI and DRAM scaling, and charger control remain incomplete. The gauge
+warning. The CPU tests used MT6885T sign-off voltages from 650 to 1000 mV.
+SRAM stayed 100 to 200 mV above the corresponding processor supply at the
+sampled points. These are regulator settings. Per-die EEM optimization,
+sustained thermal behavior and battery life remain untested. Deep sleep,
+dynamic DRAM scaling and charger control remain incomplete. The gauge
 and USB voltage readings alone cannot establish charging. Use short,
 attended tests until the thermal and charging paths have been validated.
 
