@@ -31,10 +31,17 @@ namespace.default.isolated = false
 namespace.default.search.paths = /system/lib64
 END
 fi
-clang/bin/clang --target=aarch64-linux-gnu -fuse-ld=lld -Os -static -nostdlib -nostdinc \
-    -fno-stack-protector -fno-asynchronous-unwind-tables -ffreestanding -Wall \
-    -isystem linux-7.4/tools/include/nolibc -isystem "$RENO_BUILD/usr/include" \
-    -DVENDOR_DISPLAY=$([[ $3 == arch-v2-test ]] && echo 1 || echo 0) \
+compile=(clang/bin/clang --target=aarch64-linux-gnu -fuse-ld=lld -Os -static -nostdlib -nostdinc
+    -fno-stack-protector -fno-asynchronous-unwind-tables -ffreestanding -Wall
+    -isystem linux-7.4/tools/include/nolibc -isystem "$RENO_BUILD/usr/include")
+if [[ $3 == arch-radios-test ]]; then
+    python3 "$RENO_TOOLS/radio-firmware.py" install "$r"
+    for tool in test-bt test-wifi; do
+        "${compile[@]}" -o "$r/usr/bin/$tool" "$RENO_TOOLS/$tool.c"
+    done
+fi
+"${compile[@]}" \
+    -DVENDOR_DISPLAY=$([[ $3 == arch-v2-test || $3 == arch-radios-test ]] && echo 1 || echo 0) \
     -DTEST_AUDIO="${TEST_AUDIO:-0}" -DTIMEOUT="$1" -DTEST_S2IDLE="${TEST_S2IDLE:-0}" \
     -o "$r/init" "$RENO_TOOLS/init.c"
 (
