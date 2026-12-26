@@ -917,7 +917,7 @@ static void check_sleep(void)
 		return;
 	}
 	put("/dev/kmsg", "CPH2201 RTC alarm interrupt received\n");
-	if (VENDOR_DISPLAY && !TEST_S2IDLE) {
+	if (!TEST_S2IDLE) {
 		put("/dev/kmsg", "CPH2201 continuous display test\n");
 		return;
 	}
@@ -930,13 +930,11 @@ static void check_sleep(void)
 		return;
 	}
 	put("/dev/kmsg", "CPH2201 device suspend test returned\n");
-	if (TEST_S2IDLE) {
-		if (VENDOR_DISPLAY) {
-			put("/dev/tty1", "First wake complete. RTC sleep in 2 seconds.\n");
-			msleep(2000);
-		}
-		check_s2idle();
+	if (VENDOR_DISPLAY) {
+		put("/dev/tty1", "First wake complete. RTC sleep in 2 seconds.\n");
+		msleep(2000);
 	}
+	check_s2idle();
 }
 
 static void report_power(void)
@@ -1005,7 +1003,7 @@ static void report_hardware(void)
 {
 	report_driver(VENDOR_DISPLAY ? "mtk_cmdq_mbox" : "mtk_cmdq");
 	report_class("backlight", "brightness");
-	if (TIMEOUT && VENDOR_DISPLAY && !TEST_S2IDLE) {
+	if (TIMEOUT && !TEST_S2IDLE) {
 		report_class("backlight", "actual_brightness");
 	} else if (TIMEOUT) {
 		const char *path = "/sys/class/backlight/ana6705/brightness";

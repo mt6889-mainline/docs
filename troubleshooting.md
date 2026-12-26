@@ -25,10 +25,10 @@ of test images. Stop if the product, serial or backup does not match.
 
 ## Display and power
 
-**Planned blanks.** The v2 profiles with `TEST_S2IDLE=1` exercise device
+**Planned blanks.** Only builds with `TEST_S2IDLE=1` exercise device
 suspend, resume, then RTC wake from suspend-to-idle. The later 400 to 640
-brightness check should leave the console readable. On the default v2
-profile, `CPH2201 continuous display test` marks a run without deliberate
+brightness check should leave the console readable. On a default timed
+build, `CPH2201 continuous display test` marks a run without deliberate
 blanking. Repeated blackouts during that run need investigation. Record
 when they occur relative to USB readiness and the video power checks.
 

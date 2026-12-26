@@ -81,7 +81,7 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
             found(rf'CPH2201 white:flash-{channel}/{attr} {value}$')
             for channel in (1, 2) for attr, value in [('max_brightness', 2), ('brightness', 0)]))
     v2 = 'mediatek-drm-v2 14116000.display: DRM clients ready' in log
-    continuous = v2 and 'CPH2201 continuous display test' in log
+    continuous = 'CPH2201 continuous display test' in log
     kms = v2 or require_kms or 'Initialized mt6885-dsi' in log
     if v2:
         frame = 'mtk-dsi 1400e000.dsi: first DSI frame done interrupt'
@@ -128,7 +128,11 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
             f'mtk-smi-larb-legacy 1411{i}000.smi-larb: Succeed to get smi-comm dev' in log
             for i in (8, 9)))
     else:
-        if kms:
+        if continuous:
+            check('continuous display without blanking tests',
+                  'PM: suspend entry' not in log and 'DCS brightness 400' not in log and
+                  'CPH2201 device suspend test' not in log)
+        elif kms:
             check('DSI backlight command and restore', 'ANA6705 brightness command complete' in log and
                   'CPH2201 ANA6705 DCS brightness 400 to 640 passed' in log)
         check('display', '8 Tux matches' in log and 'frame done 1' in log and
