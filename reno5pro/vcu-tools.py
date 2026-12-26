@@ -9,7 +9,8 @@ import re
 import subprocess
 import tempfile
 
-DEVICE = Path('.work/device')
+WORK = Path(__file__).resolve().parents[2] / '.work'
+DEVICE = WORK / 'device'
 CACHE = DEVICE / 'vpud-runtime'
 LINKER = '/apex/com.android.runtime/bin/linker'
 DAEMON = '/vendor/bin/vpud'
@@ -64,7 +65,7 @@ def collect():
 
 
 def install(root):
-    if root.resolve().parent != Path('.work').resolve() or not root.is_dir():
+    if root.resolve().parent != WORK.resolve() or not root.is_dir():
         raise SystemExit('Expected a project ramdisk directory')
     if (CACHE / 'serial').read_text() != (DEVICE / 'serial').read_text().strip():
         raise SystemExit('VPUD runtime belongs to a different handset')

@@ -8,7 +8,8 @@ import hashlib
 import struct
 import sys
 
-stock = Path('boot.img').read_bytes()
+ROOT = Path(__file__).resolve().parents[2]
+stock = (ROOT / 'boot.img').read_bytes()
 assert hashlib.sha256(stock).hexdigest() == 'e32c9f195afa9bbfce1e1d0b437eeab55cd3f018cba4e6a2de8a305d010278ec'
 ks, ka, rs, ra, ss, sa, tags, page, version, osver = struct.unpack_from('<10I', stock, 8)
 recovery, off, hs, ds, da = struct.unpack_from('<IQIIQ', stock, 1632)
@@ -16,8 +17,8 @@ assert version == 2 and hs == 1660 and not recovery and not ss and tags == da
 align = lambda n: (n + page - 1) // page * page
 start = page + align(ks) + align(rs)
 dtb = stock[start:start+ds]
-assert dtb == Path('AIK/AIK-Linux/split_img/boot.img-dtb').read_bytes()
-build = Path(os.environ.get('RENO_BUILD', '.work/kernel')) / 'arch/arm64'
+assert dtb == (ROOT / 'AIK/AIK-Linux/split_img/boot.img-dtb').read_bytes()
+build = Path(os.environ.get('RENO_BUILD', ROOT / '.work/kernel')) / 'arch/arm64'
 image = bytearray((build / 'boot/Image').read_bytes())
 board = (build / 'kernel/reno5pro-board.dtb').read_bytes()
 assert image.count(board) == 1 and image[56:60] == b'ARMd'

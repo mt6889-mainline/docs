@@ -9,7 +9,8 @@ import shutil
 import subprocess
 import tempfile
 
-DEVICE = Path('.work/device')
+WORK = Path(__file__).resolve().parents[2] / '.work'
+DEVICE = WORK / 'device'
 CACHE = DEVICE / 'radio-firmware'
 NV = '/mnt/vendor/nvdata/APCFG/APRDEB/'
 BOARD = 'mediatek/mt6885/'
@@ -67,7 +68,7 @@ def collect():
 
 
 def install(root):
-    if not root.is_dir() or root.resolve().parent != Path('.work').resolve():
+    if not root.is_dir() or root.resolve().parent != WORK.resolve():
         raise SystemExit('Expected a project ramdisk directory')
     if not CACHE.is_dir():
         raise SystemExit('First run python3 reno5pro/radio-firmware.py collect in Android')

@@ -9,7 +9,8 @@ import shutil
 import subprocess
 import sys
 
-CACHE = Path('.work/arch/pkgs').resolve()
+WORK = Path(__file__).resolve().parents[2] / '.work'
+CACHE = WORK / 'arch/pkgs'
 MIRROR = 'https://ca.us.mirror.archlinuxarm.org/aarch64'
 SIGNER = '68B3537F39A313B3E574D06777193F152BDBE6A6'
 COMMANDS = '''bash uname dmesg cat ls cp mv rm mkdir base64 dd df sleep head tail cut
@@ -93,7 +94,7 @@ if __name__ == '__main__':
     parser.add_argument('dest', type=Path)
     parser.add_argument('--radios', action='store_true')
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(dir='.work') as directory:
+    with tempfile.TemporaryDirectory(dir=WORK) as directory:
         root = Path(directory).resolve()
         stage(root, args.radios)
         install(root, args.dest, args.radios)
