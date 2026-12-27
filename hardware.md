@@ -2,14 +2,12 @@
 
 [Overview](README.md) · [Reproduce the checks](validation.md) · [Driver map](architecture.md)
 
-The table records what ran on this handset using Linux 7.4 and a RAM-only
-Arch Linux ARM shell. Boot 61 passed 93 checks, including the optional
+The table combines timed Linux 7.4 tests and the [installed Arch Linux ARM session](phonewave.md). Boot 61 passed 93 checks, including the optional
 sleep and audio checks. Boot 62 kept the console visible during the video
 power tests and passed 90 checks. Both runs skipped three manual input
 checks. Boot 62 also skipped the two sleep checks by design. Neither run
 had a failed check. Both ended with a verified restore of the original
-Android boot partition. These are short hardware tests. A full Arch
-installation and a graphical session remain untested.
+Android boot partition. These are short hardware tests. The installed system was tested separately.
 
 Boot 86 passed 108 checks on the combined sensor and radio image. It
 skipped the three manual input checks. After 4005 ms in suspend-to-idle,
@@ -51,15 +49,15 @@ Android was restored and the boot partition hash matched after both runs.
 | PMIF and MT6315 | Works in timed tests | SPMI channel 2 controls the CPU and CCI on USID 6 and the GPU on USID 7. All CPU selector checks passed. GPU settings changed from 625 to 750 mV and back. |
 | DRAM and EMI | Works in timed tests | The PHY tracked all five requested rates in nine steps, each with a 16 MiB memory check. Raising either CPU cluster drove DRAM from 1534 to 3733 MT/s and back. VCORE remains at the 725 mV boot setting. |
 | Suspend | Partial | Device suspend and an RTC wake from suspend-to-idle after 4091 ms on IRQ 236 passed on boot 61. Deep sleep is unverified on this branch. |
-| Display | Partial | Downstream DRM v2 drives the 1080 × 2400 console and Linux logos. The ANA6705 panel measured about 60 Hz across resume. Brightness read back as 400 and 640 on boot 61. The console stayed visible on boot 90. All three refresh checks measured about 60 Hz and brightness stayed at 1023 across the video power tests. No 90 Hz result yet. |
-| Touch and volume keys | Works | Samsung S6SY792 touch and both volume keys delivered events on boot 28. The separate PMIC power key registers and still needs a press test. |
-| GPU | Partial | Panfrost G77 completed WRITE_VALUE jobs across runtime suspend. The clock and voltage changed between 350 MHz at 625 mV and 836 MHz at 750 mV. Mesa rendering remains untested. |
+| Display | Partial | Downstream DRM v2 drives the 1080 × 2400 console and Linux logos. The ANA6705 panel measured about 60 Hz across resume. Brightness read back as 400 and 640 on boot 61. The console stayed visible on boot 90. All three refresh checks measured about 60 Hz and brightness stayed at 1023 across the video power tests. Denial accepted the 90 Hz KMS mode but panel TE still measured 60 Hz. |
+| Touch and volume keys | Works | Samsung S6SY792 touch and both volume keys delivered events on boot 28. The power key toggled the Denial screen and the user verified wake. |
+| GPU | Works in Denial | Panfrost G77 completed WRITE_VALUE jobs across runtime suspend. The clock and voltage changed between 350 MHz at 625 mV and 836 MHz at 750 mV. PanVK enumerated Mali-G77 MC9. Denial rendered at least 100 Vulkan frames with the G77 model correction. |
 | MDP and video power | Works in timed tests | MDP shuts off at idle and wakes on demand. Both decoder and both encoder clock controllers and all four video SMI larbs passed three runtime PM cycles each on boots 61, 62 and 68. The MDP protection timeouts did not recur. |
 | Clocks and interconnect | Partial | Both GCE mailboxes, two SMI commons and six local arbiters bind. The four codec clocks and four codec arbiters each completed three runtime PM cycles. GCE-M command execution and sustained bandwidth remain unverified. |
 | Hardware JPEG | Works in timed tests | On boot 77 the V4L2 encoder and decoder completed two 128 × 128 round trips with opposite luma patterns. |
 | H.264 video | Failing | On boot 77 the VCU passed DMA checks and reported H.264 in both format tables. Both session opens failed with -EIO before a frame could be submitted. |
-| UFS | Partial | Three logical units enumerated, including the 256 GB user unit. No filesystem mount or write test. |
-| USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. Host mode and writable transfers remain unverified. |
+| UFS | Works | The ext4 userdata root grew to 220 GiB. The account and display settings survived reboot. |
+| USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. USB ECM carried a live shell and data. OTG host mode remains unverified. |
 | Pinctrl, GPIO and I²C | Partial | Nine AP adapters and all four wrapper clock controllers bind. The touchscreen, battery gauge and AW8697 communicate. AP I²C1 stays off for the sensor hub. I²C10–13 have no confirmed board wiring. |
 | Battery and thermals | Partial | Gauge current, voltage, temperature, MP2650 status and limits, LVTS readings and cooling maps are present. Sustained load and charge control need validation. |
 | Audio | Partial | MT6885 and MT6359 register playback and capture. The 48 kHz capture pointer advanced 3104 frames on boot 68 and VAUD18 switched on and off. Microphone signal, headset routing and speaker output remain unverified. |

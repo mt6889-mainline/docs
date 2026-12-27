@@ -2,6 +2,9 @@
 
 [Overview](README.md) · [Build profiles](build.md) · [Logs and checks](validation.md)
 
+**Installed Denial Mobile** — follow the [Phonewave guide](phonewave.md).
+The timed test and Android restore instructions assume intact Android userdata.
+
 **Read the restore steps before flashing.** Linux runs from RAM, but the
 image stays on the boot partition across resets. The countdown returns
 to LK fastboot. You must restore the saved Android boot image separately.

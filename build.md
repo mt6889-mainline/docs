@@ -2,6 +2,9 @@
 
 [Overview](README.md) · [Boot and restore](boot.md) · [Validation](validation.md)
 
+**Installed Denial Mobile** — follow the [Phonewave guide](phonewave.md).
+The timed test and Android restore instructions assume intact Android userdata.
+
 For a first test, choose **arch-v2-test**. It gives you a DRM console,
 USB Bash and a timed return to LK without a planned screen blank or dim.
 The build writes local files. The [boot procedure](boot.md) changes the phone.

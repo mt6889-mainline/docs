@@ -2,6 +2,9 @@
 
 [Overview](README.md) · [Restore Android](boot.md#5-restore-the-installed-android-boot-image) · [Read logs](validation.md)
 
+**Installed Denial Mobile** — follow the [Phonewave guide](phonewave.md).
+The timed test and Android restore instructions assume intact Android userdata.
+
 **If the phone is already in fastboot with a test image installed**, use
 [the restore procedure](boot.md#5-restore-the-installed-android-boot-image).
 Rebooting alone runs the same installed image again. Keep recovery free

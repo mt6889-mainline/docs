@@ -1,0 +1,69 @@
+# Denial Mobile on the Reno5 Pro 5G
+
+[Overview](README.md) · [Hardware](hardware.md)
+
+This handset runs the December 20, 2026 Arch Linux ARM image from
+userdata. The bootloader, recovery and partition layout stay in place.
+The 32 MiB boot partition contains the Linux 7.4 kernel, Phonewave
+ramdisk, original DT table and device-specific EROFS filesystem. LK reads
+the v2 boot header. No separate init_boot partition exists. The phone
+mounts an ext4 root of about 220 GiB and EROFS at /usr/lib/modules.
+
+## Rebuild and update boot
+
+Keep the phonewave, linux-7.4 and docs-mt6889 checkouts together. The
+host needs the [kernel build tools](build.md), erofs-utils, lz4, cpio,
+unpack_bootimg and avbtool. Retain the per-device firmware, calibration
+and original boot template. The image contains private radio data.
+
+From the project root, choose an unused image name. The wrapper builds
+in .work/denial/kernel-build, separate from the timed console images.
+
+    bash reno5pro/phonewave.sh cph2201-next /mnt/kernelstuff/denial-mobile-2026.12.20
+    sha256sum -c out/boot-cph2201-next.img.sha256
+
+With only this handset in LK fastboot, verify the expected product
+k6889v1_64_k419 and boot size 2000000 in hexadecimal. Then update boot.
+
+    fastboot getvar product
+    fastboot getvar partition-size:boot
+    fastboot flash boot out/boot-cph2201-next.img
+    fastboot reboot
+
+**Never repeat the userdata install for a kernel update.** It erases
+accounts, settings and files. The initial install procedure is in
+phonewave/devices/cph2201/README.md. To roll back a kernel update,
+flash a previously verified Phonewave boot image. Restoring only the
+Android boot image cannot restore an erased Android data partition.
+
+## Check the running session
+
+In the phone terminal, run the following under the normal account.
+
+    uname -r
+    systemctl --failed
+    systemctl --user --failed
+    ps -C deniald -o uid,comm
+    denialctl outputs
+    findmnt /
+    findmnt /usr/lib/modules
+    grep Cma /proc/meminfo
+    journalctl -b --grep='Mali-G77|submitted fresh KMS frame|failed to allocate'
+
+The saved account runs Denial as UID 1000 on this installation. The
+compositor should never run as root. A reset during first setup left a
+zero-length user.conf once. The device drop-in now skips startup if that
+file is empty. The Phonewave source also writes new account files
+atomically. The original release on disk predates that installer change.
+A completed account does not prove a lock PIN or encryption was set up.
+Verify both on the device before storing private data.
+
+The original Mesa build lacks a G77 entry. The boot tail prepares two
+version-checked RAM copies for Denial. Use a G77-aware Mesa package set
+for future upgrades. The local mesa-denial recipe includes the source fix.
+A different package hash disables the compatibility step automatically.
+
+The USB network gives the phone 10.77.71.2 and the computer 10.77.71.1.
+A working USB link alone does not provide internet. The release boot
+image contains no test SSH key. Keep the device connected to a trusted
+computer during maintenance.

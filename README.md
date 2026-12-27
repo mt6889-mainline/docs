@@ -1,14 +1,17 @@
 # OPPO Reno5 Pro 5G on Linux 7.4
 
-This is a RAM-only boot target for the unlocked CPH2201, project 20255,
+The port supports the unlocked CPH2201, project 20255,
 MT6889Z/CZA. LK boots the kernel directly. Use this build only on this
 model. The firmware's root compatible string identifies an entire SoC
 family, and the board configuration assumes the CPH2201 memory map.
 
+The [installed Denial Mobile system](phonewave.md) runs Arch Linux ARM from
+userdata. The earlier timed test images use a RAM-only shell.
+
 ## Hardware at a glance
 
-These results cover short tests on the CPH2201 with the Arch Linux ARM
-initramfs through boot 94. [See the test results](hardware.md)
+These results combine timed tests through boot 94 with the installed
+Denial session. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
@@ -17,7 +20,8 @@ for measurements and limits.
 - CPU idle, voltage and frequency scaling on both clusters, and CCI scaling
 - MT6315 processor and GPU voltage control over SPMI
 - DRAM scaling from 1534 to 3733 MT/s with CPU demand
-- Touchscreen and volume keys
+- Touchscreen, power and volume keys, screen sleep and wake
+- Persistent UFS root, Denial desktop and Mali-G77 Vulkan rendering
 - Accelerometer and gyroscope readings on demand
 - Hardware JPEG encoding and decoding, plus video engine power cycling
 
@@ -26,14 +30,12 @@ for measurements and limits.
 | Component | What works | What remains |
 | --- | --- | --- |
 | Display | 60 Hz console, Linux logos, brightness and resume | Verify 90 Hz |
-| GPU | Panfrost jobs, clock changes and voltage scaling | Test Mesa rendering |
 | System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
 | Wi-Fi | Passive scans on 2.4 and 5 GHz, power-save toggle | Connect, obtain an IP address and transfer data |
 | Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
 | Audio | Audio devices register and capture buffer advances | Verify microphone, speaker and headset sound |
-| USB | Serial console and read-only file transfer | Writable transfers and OTG host mode |
-| UFS | Linux detects the 256 GB storage device | Mount a filesystem and verify writes |
+| USB | USB network, serial console and read-only storage | Writable transfers and OTG host mode |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
 | GPIO, pin control and I²C | Nine AP adapters, touch, volume keys, gauge and actuator transfers | Exercise remaining peripherals |
 | Clocks, SMI and CMDQ | Both mailboxes bind. Video clocks and arbiters cycle on demand. | Verify multimedia command execution under sustained load |
@@ -43,16 +45,15 @@ for measurements and limits.
 - **Vibration** produced no felt pulse on boot 94 despite the AW8697 playback response.
 - **H.264 encoding and decoding** both fail when opening a session.
 
-**Untested or unconfirmed** features include the power key, torch, notification
+**Untested or unconfirmed** features include the torch, notification
 LED, proximity sensor, barometer, GPS, UART, SPI, camera, modem and fingerprint
 reader. The phone may lack a barometer or notification LED.
 
 ## Documentation
 
-For a first boot, read the [build guide](build.md) and the
-[restore procedure](boot.md#5-restore-the-installed-android-boot-image)
-before flashing. **A timed reboot leaves Linux installed on the boot
-partition.** The original Android image must be restored separately.
+Use the [Phonewave guide](phonewave.md) for the installed phone. The
+Android restore instructions below apply only to timed tests on phones
+that still have Android userdata.
 
 | I want to… | Guide |
 | --- | --- |
