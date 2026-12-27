@@ -59,7 +59,7 @@ The early call in `arch/arm64/kernel/setup.c` invokes
 runtime facts that can vary between boots. Linux supplies the driver nodes.
 
 1. Check the LK header and `mediatek,MT6885` root, then open the embedded
-   board tree in a 64 KiB scratch buffer.
+   board tree in a 128 KiB scratch buffer.
 2. Copy DRAM ranges and initrd bounds. Preserve fixed reserved-memory
    ranges, `no-map` flags and the FDT reservation table. Size-only vendor
    pools for disabled peripherals are skipped.

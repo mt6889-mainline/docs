@@ -26,7 +26,7 @@ static uint32_t get_unaligned_le32(const void *p) {
 #define __initdata
 #define __initconst
 #define __aligned(n) __attribute__((aligned(n)))
-#define SZ_64K 65536
+#define SZ_128K 131072
 #define pr_info printf
 #define pr_err printf
 typedef uint32_t u32;
@@ -295,6 +295,7 @@ int main(void) {
     memcpy(orig, lk, n);
     reno5pro_fixup_fdt(lk);
     assert(!fdt_check_header(lk) && fdt_totalsize(lk) <= n);
+    printf("Packed LK handoff %u bytes, workspace %zu bytes\n", fdt_totalsize(lk), sizeof(board));
     assert(!fdt_node_check_compatible(lk, 0, "oppo,cph2201"));
     int r = fdt_path_offset(orig, "/reserved-memory"), count=0, node;
     int dst = fdt_path_offset(lk, "/reserved-memory");
