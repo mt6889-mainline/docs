@@ -88,10 +88,11 @@ against Android's per-bank tables before changing OPP voltages.
   LED class exposes LCD brightness and vibration only. Do not assume
   the MT6360 RGB sinks connect to a physical notification light.
 * Xaga af1f16b0bd33, 6c79beb031cd and 95a3a2741457 address TFA98xx
-  controls, MTKAIF mic pin lifetime and TDM. The Reno5 Pro has an NXP
-  device at 6-0034 with GPIO 111 and an MT6359 codec. Trace OPPO routing
-  and DSP profile before powering the speaker. MT6891 90e6efe20 uses
-  a different amplifier. Check PCM samples independently of registration.
+  controls, MTKAIF mic pin lifetime and TDM. The OPPO 20255 board tree
+  identifies I²S3 and reset GPIO111. Revision 0x0c74 at 6-0034 identifies
+  the TFA9874. The TFA987x driver in linux-perpetua supplied the I²S
+  sequence. OPPO's tfa9874_tfafieldnames.h places TDMSPKG at register
+  0x61, bits 9 through 6. The component uses fixed attenuation.
 * The OPPO device tree has a VCU at 0x16000000. Xaga a8dedf1aa3c0,
   95a3b8401641 and 053c447ca4eb target VCP and MML. Establish the VCU
   interface, IOMMU port mappings, SMI votes and DMA ownership before

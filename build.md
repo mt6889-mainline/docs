@@ -169,7 +169,8 @@ adb -s "$(cat .work/device/serial)" pull /odm/firmware/aw8697_haptic_235.bin .wo
   suspend-to-idle. On v2 expect two planned blanks and a brightness test.
   By default, both timed display profiles skip blanking and dimming.
 - `TEST_AUDIO=1` checks capture DMA progress and rail switching. It saves
-  no recording. Microphone signal and speaker output need separate tests.
+  no recording. Use the [Phonewave audio check](phonewave.md#check-the-speaker-and-microphone)
+  for microphone signal and speaker output on the installed system.
 - Shell targets skip timed sleep tests. The paused deep-sleep changes are
   outside the clean branch.
 

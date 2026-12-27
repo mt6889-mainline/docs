@@ -124,10 +124,12 @@ See [display details](display-port.md) for registers and mode checks.
   SCP and requests sensor samples over its firmware interface. The
   [IIO guide](Documentation/iio/mt6885-nanohub.rst) explains units, sample
   caching and the optional calibration record.
-- **Audio** — `sound/soc/mediatek/mt8192/mt6885-mt6359.c` connects the
-  MT6885 front end to the MT6359 codec. The shared MT8192 directory holds
-  the common implementation. Validate actual signal and amplifier routing
-  separately from PCM registration and DMA activity.
+- **Audio** — `sound/soc/mediatek/mt8192/mt6885-mt6359.c` connects DL1 to
+  the TFA9874 on I²S3 and UL1 to the MT6359 over MTKAIF. The amplifier at
+  I²C6 address 0x34 uses GPIO111 for reset and GPIO32, 33 and 35 for bit
+  clock, frame sync and audio data. `sound/soc/codecs/tfa9874.c` selects
+  the first 16-bit slot. The [HiFi profile](phonewave.md#check-the-speaker-and-microphone)
+  mixes stereo to mono in PipeWire and captures AIN0 with 12 dB preamp gain.
 - **Input** — `drivers/input/touchscreen/s6sy792.c` handles touch. Volume
   keys deliver input events. `drivers/input/misc/aw8697.c` contains the
   haptic driver. It verifies the waveform in RAM on I²C9 before registering force feedback.

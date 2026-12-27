@@ -11,7 +11,7 @@ userdata. The earlier timed test images use a RAM-only shell.
 ## Hardware at a glance
 
 These results combine the timed tests with the installed Denial session
-through boot 122. [See the test results](hardware.md)
+through boot 130. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
@@ -24,6 +24,7 @@ for measurements and limits.
 - [60 and 90 Hz display](display-port.md), console, Linux logos and brightness control
 - Wi-Fi internet access and repository downloads under Denial
 - Persistent UFS root, Denial desktop and Mali-G77 Vulkan rendering
+- [Bottom speaker and main microphone](phonewave.md#check-the-speaker-and-microphone) through PipeWire
 - Accelerometer and gyroscope readings on demand
 - [All five camera sensors](camera.md) deliver previews at about 30 fps and full-mode JPEGs
 - Hardware JPEG encoding and decoding, plus video engine power cycling
@@ -37,7 +38,7 @@ for measurements and limits.
 | System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
 | Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
-| Audio | Audio devices register and capture buffer advances | Verify microphone, speaker and headset sound |
+| Other audio paths | Built-in media playback and recording work together | Call audio, earpiece and headset routing remain unverified |
 | USB | USB network, serial console and read-only storage | Writable transfers and OTG host mode |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
 | GPIO, pin control and I²C | Nine AP adapters, touch, volume keys, gauge and actuator transfers | Exercise remaining peripherals |
