@@ -120,6 +120,125 @@ static void check_video_smi(const void *stock, const void *board)
     puts("Verified four codec LARBs and both SMI common routes against OPPO.");
 }
 
+static void check_clocks(const void *stock, int a, const void *board, int b, int count)
+{
+    int l, r;
+    const fdt32_t *left = fdt_getprop(stock, a, "clocks", &l);
+    const fdt32_t *right = fdt_getprop(board, b, "clocks", &r);
+    assert(left && right && l == count * 8 && r == l);
+    for (int i = 0; i < count; i++) {
+        int pa = fdt_node_offset_by_phandle(stock, fdt32_to_cpu(left[i * 2]));
+        int pb = fdt_node_offset_by_phandle(board, fdt32_to_cpu(right[i * 2]));
+        compare_property(stock, pa, board, pb, "reg", 16);
+        unsigned int x = fdt32_to_cpu(left[i * 2 + 1]);
+        unsigned int y = fdt32_to_cpu(right[i * 2 + 1]);
+        /* Mainline APDMA (73) also votes its AP_DMA_PS parent (31). */
+        if (x == 31) assert(y == 73 || y == 31);
+        else assert(x == y);
+    }
+}
+
+static void check_pmif(const void *stock, const void *board)
+{
+    int a = fdt_path_offset(stock, "/spmi@10027000");
+    int b = fdt_path_offset(board, "/soc/spmi@10027000");
+    int l, r;
+    const fdt32_t *regs = fdt_getprop(stock, a, "reg", &l);
+    const fdt32_t *mapped = fdt_getprop(board, b, "reg", &r);
+    assert(regs && mapped && l == 48 && r == 32);
+    /* The firmware owns the intervening PMIF MPU window. */
+    assert(!memcmp(regs, mapped, 16) && !memcmp(regs + 8, mapped + 4, 16));
+    const fdt32_t *channel = fdt_getprop(stock, a, "ap_swinf_no", &l);
+    assert(channel && l == 4 && fdt32_to_cpu(*channel) == 2);
+    assert(!fdt_node_check_compatible(board, b, "mediatek,mt6873-spmi"));
+    assert(!strcmp(fdt_getprop(board, b, "status", NULL), "okay"));
+    const fdt32_t *clocks = fdt_getprop(stock, a, "clocks", &l);
+    const fdt32_t *inputs = fdt_getprop(board, b, "clocks", &r);
+    assert(clocks && inputs && l == 64 && r == 24);
+    const char *names[] = { "pmif_sys_ck", "pmif_tmr_ck", "spmimst_clk_mux" };
+    for (int i = 0; i < 3; i++) {
+        int j = fdt_stringlist_search(stock, a, "clock-names", names[i]);
+        assert(j >= 0 && j < 8 && fdt_stringlist_search(board, b, "clock-names", names[i]) == i);
+        int x = fdt_node_offset_by_phandle(stock, fdt32_to_cpu(clocks[j * 2]));
+        int y = fdt_node_offset_by_phandle(board, fdt32_to_cpu(inputs[i * 2]));
+        compare_property(stock, x, board, y, "reg", 16);
+        /* CLK_TOP_SPMI_MST_SEL changed ID between the two bindings. */
+        if (i == 2)
+            assert(fdt32_to_cpu(clocks[j * 2 + 1]) == 253 && fdt32_to_cpu(inputs[5]) == 148);
+        else
+            assert(clocks[j * 2 + 1] == inputs[i * 2 + 1]);
+    }
+    for (int id = 6; id <= 7; id++) {
+        char name[24];
+        snprintf(name, sizeof(name), "mt6315@%d", id);
+        int x = fdt_subnode_offset(stock, a, name);
+        snprintf(name, sizeof(name), "pmic@%d", id);
+        int y = fdt_subnode_offset(board, b, name);
+        const fdt32_t *src = fdt_getprop(stock, x, "reg", &l);
+        const fdt32_t *dst = fdt_getprop(board, y, "reg", &r);
+        assert(src && dst && l >= 8 && r == 8 && !memcmp(src, dst, 8));
+        assert(fdt32_to_cpu(dst[0]) == id && !dst[1]);
+        assert(!fdt_node_check_compatible(board, y, "mediatek,mt6315-regulator"));
+    }
+    puts("Verified PMIF windows, AP channel 2, three clocks and MT6315 USIDs 6 and 7.");
+}
+
+static void check_buses(const void *stock, const void *board, int v2)
+{
+    int a = -1, seen = 0;
+    while ((a = fdt_node_offset_by_compatible(stock, a, "mediatek,i2c")) >= 0) {
+        int len;
+        const fdt32_t *id = fdt_getprop(stock, a, "id", &len);
+        assert(id && len == 4);
+        unsigned int n = fdt32_to_cpu(*id);
+        assert(n < 14 && !(seen & (1 << n)));
+        seen |= 1 << n;
+        const fdt32_t *reg = fdt_getprop(stock, a, "reg", &len);
+        assert(reg && len == (n < 10 ? 32 : 16));
+        char name[48];
+        snprintf(name, sizeof(name), "/soc/i2c@%x", fdt32_to_cpu(reg[1]));
+        int b = fdt_path_offset(board, name);
+        compare_property(stock, a, board, b, "reg", len);
+        compare_property(stock, a, board, b, "interrupts", 12);
+        check_clocks(stock, a, board, b, n < 10 ? 2 : 1);
+        if (n == 1) {
+            /* GPIO118/119 carry the sensor hub's I2C signals. */
+            assert(!strcmp(fdt_getprop(board, b, "status", NULL), "disabled"));
+            assert(!fdt_getprop(board, b, "pinctrl-0", NULL));
+            continue;
+        }
+        if (n >= 10) {
+            assert(!fdt_node_check_compatible(board, b, "mediatek,mt6885-i2c-fifo"));
+            assert(!strcmp(fdt_getprop(board, b, "status", NULL), "disabled"));
+            continue;
+        }
+        compare_property(stock, a, board, b, "clock-frequency", 4);
+        int shared = fdt_getprop(stock, a, "ch_offset_default", NULL) != NULL;
+        assert(!fdt_node_check_compatible(board, b, shared ? "mediatek,mt6885-i2c-multi" :
+                                                            "mediatek,mt6885-i2c"));
+        int pins = fdt_subnode_offset(board, provider(board, b, "pinctrl-0"), "pins");
+        const fdt32_t *mux = fdt_getprop(board, pins, "pinmux", &len);
+        assert(mux && len == 8);
+        for (int i = 0; i < 2; i++) {
+            const fdt32_t *gpio = fdt_getprop(stock, a, i ? "sda-gpio-id" : "scl-gpio-id", &len);
+            assert(gpio && len == 4 && fdt32_to_cpu(mux[i]) == ((fdt32_to_cpu(*gpio) << 8) | 1));
+        }
+    }
+    assert(seen == 0x3fff);
+    puts("Verified 14 I2C register sets, wrapper clocks, interrupts and nine AP pin pairs against LK.");
+    if (!v2) return;
+    for (int i = 0; i < 2; i++) {
+        a = fdt_path_offset(stock, i ? "/gce_mbox_m@10318000" : "/gce_mbox@10228000");
+        int b = fdt_path_offset(board, i ? "/soc/mailbox@10318000" : "/soc/mailbox@10228000");
+        compare_property(stock, a, board, b, "reg", 16);
+        compare_property(stock, a, board, b, "interrupts", 12);
+        compare_property(stock, a, board, b, "#mbox-cells", 4);
+        compare_property(stock, a, board, b, "default_tokens", 14);
+        check_clocks(stock, a, board, b, 2);
+    }
+    puts("Verified both GCE mailboxes, timer clocks and initial tokens against LK.");
+}
+
 int main(void) {
     static unsigned char lk[2097152], orig[2097152];
     int n = fread(lk, 1, sizeof(lk), stdin);
@@ -155,6 +274,8 @@ int main(void) {
     assert(fdt_node_offset_by_compatible(lk, -1, "simple-framebuffer") < 0);
     if (fdt_path_offset(lk, "/soc/consys@18000000") >= 0)
         check_radios(orig, lk);
+    check_pmif(orig, lk);
+    check_buses(orig, lk, v2);
     if (v2) {
         check_video_smi(orig, lk);
         assert(fdt_path_offset(lk, "/soc/display-refresh@1400e000") < 0);
@@ -203,11 +324,30 @@ int main(void) {
         assert(cal && len == 88 && !memcmp(cal, fuses + 117 * 4, 16));
         assert(!memcmp(cal + 16, fuses + 191 * 4, 72));
     }
+    int dvfsrc = fdt_path_offset(lk, "/soc/system-controller@10012000");
+    int dramc = fdt_node_offset_by_compatible(orig, -1, "mediatek,mt6885-dramc");
+    assert(dvfsrc >= 0 && dramc >= 0);
+    const fdt32_t *bin = fdt_getprop(lk, dvfsrc, "mediatek,vcore-bin", &len);
+    assert(bin && len == 4 && fdt32_to_cpu(*bin) == (get_unaligned_le32(fuses + 135 * 4) & 7));
+    const void *rates = fdt_getprop(orig, dramc, "freq_step", &len);
+    assert(rates && len == 28);
+    const void *trained = fdt_getprop(lk, dvfsrc, "mediatek,dram-rates", &len);
+    assert(trained && len == 28 && !memcmp(trained, rates, len));
+    puts("Verified the VCORE bin and seven DRAM rates against LK.");
+    memcpy(lk, orig, n);
+    assert(!fdt_nop_property(lk, dramc, "freq_step"));
+    reno5pro_fixup_fdt(lk);
+    dvfsrc = fdt_path_offset(lk, "/soc/system-controller@10012000");
+    assert(dvfsrc >= 0 && !fdt_getprop(lk, dvfsrc, "mediatek,dram-rates", NULL));
+    assert(!fdt_getprop(lk, dvfsrc, "mediatek,vcore-bin", NULL));
     /* An unknown panel must leave DSI alone. */
     memcpy(lk, orig, n);
     assert(!fdt_nop_property(lk, fdt_path_offset(lk, "/chosen"), "atag,videolfb"));
     assert(!fdt_nop_property(lk, fdt_path_offset(lk, "/chosen"), "atag,devinfo"));
     reno5pro_fixup_fdt(lk);
+    dvfsrc = fdt_path_offset(lk, "/soc/system-controller@10012000");
+    assert(dvfsrc >= 0 && !fdt_getprop(lk, dvfsrc, "mediatek,dram-rates", NULL));
+    assert(!fdt_getprop(lk, dvfsrc, "mediatek,vcore-bin", NULL));
     int tc = fdt_node_offset_by_compatible(lk, -1, "mediatek,mt6893-lvts-ap");
     assert(!strcmp(fdt_getprop(lk, tc, "status", NULL), "disabled"));
     dsi = fdt_path_offset(lk, path);
