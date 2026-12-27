@@ -24,6 +24,7 @@ static uint32_t get_unaligned_le32(const void *p) {
 }
 #define __init
 #define __initdata
+#define __initconst
 #define __aligned(n) __attribute__((aligned(n)))
 #define SZ_64K 65536
 #define pr_info printf
@@ -54,6 +55,38 @@ static int provider(const void *fdt, int node, const char *key)
     int supplier = fdt_node_offset_by_phandle(fdt, fdt32_to_cpu(*id));
     assert(supplier >= 0);
     return supplier;
+}
+
+static void check_modem(const void *stock, const void *board)
+{
+    int modem = fdt_path_offset(board, "/soc/modem@10209000");
+    int attrs = fdt_path_offset(stock, "/md_attr_node");
+    int ccif = fdt_path_offset(stock, "/mddriver");
+    int dpmaif = fdt_path_offset(stock, "/dpmaif@10014000");
+    int len;
+    const fdt32_t *ids = fdt_getprop(board, modem, "memory-region", &len);
+    assert(ids && len == 3 * sizeof(*ids));
+    assert(!strcmp(fdt_getprop(board, modem, "status", NULL), "okay"));
+    const char *regions[] = { "mediatek,ccci_tag_mem", "mediatek,ap_md_nc_smem",
+                              "mediatek,ap_md_c_smem" };
+    for (int i = 0; i < 3; i++) {
+        int orig = fdt_node_offset_by_compatible(stock, -1, regions[i]);
+        int target = fdt_node_offset_by_phandle(board, fdt32_to_cpu(ids[i]));
+        compare_property(stock, orig, board, target, "reg", 16);
+        assert(fdt_getprop(board, target, "no-map", NULL));
+    }
+    compare_property(stock, attrs, board, modem, "mediatek,md_product_name_model_id", 4);
+    compare_property(stock, attrs, board, modem, "mediatek,md_drdi_rf_set_idx", 4);
+    for (int i = 0; i < 2; i++) {
+        const char *key = i ? "interrupts" : "reg";
+        int l, r;
+        const void *a = fdt_getprop(stock, ccif, key, &l);
+        const void *b = fdt_getprop(stock, dpmaif, key, &r);
+        const unsigned char *combined = fdt_getprop(board, modem, key, &len);
+        assert(a && b && combined && len == l + r);
+        assert(!memcmp(a, combined, l) && !memcmp(b, combined + l, r));
+    }
+    puts("Verified MD1 shared memory, RF selection, registers and IRQs against LK.");
 }
 
 static void check_radios(const void *stock, const void *board)
@@ -274,6 +307,9 @@ int main(void) {
     assert(fdt_node_offset_by_compatible(lk, -1, "simple-framebuffer") < 0);
     if (fdt_path_offset(lk, "/soc/consys@18000000") >= 0)
         check_radios(orig, lk);
+    int has_modem = fdt_path_offset(lk, "/soc/modem@10209000") >= 0;
+    if (has_modem)
+        check_modem(orig, lk);
     check_pmif(orig, lk);
     check_buses(orig, lk, v2);
     if (v2) {
@@ -340,6 +376,15 @@ int main(void) {
     dvfsrc = fdt_path_offset(lk, "/soc/system-controller@10012000");
     assert(dvfsrc >= 0 && !fdt_getprop(lk, dvfsrc, "mediatek,dram-rates", NULL));
     assert(!fdt_getprop(lk, dvfsrc, "mediatek,vcore-bin", NULL));
+    if (has_modem) {
+        memcpy(lk, orig, n);
+        assert(!fdt_nop_property(lk, fdt_path_offset(lk, "/md_attr_node"),
+                                 "mediatek,md_drdi_rf_set_idx"));
+        reno5pro_fixup_fdt(lk);
+        int modem = fdt_path_offset(lk, "/soc/modem@10209000");
+        assert(modem >= 0 && !strcmp(fdt_getprop(lk, modem, "status", NULL), "disabled"));
+        assert(!fdt_getprop(lk, modem, "memory-region", NULL));
+    }
     /* An unknown panel must leave DSI alone. */
     memcpy(lk, orig, n);
     assert(!fdt_nop_property(lk, fdt_path_offset(lk, "/chosen"), "atag,videolfb"));
