@@ -10,8 +10,8 @@ userdata. The earlier timed test images use a RAM-only shell.
 
 ## Hardware at a glance
 
-These results combine timed tests through boot 94 with the installed
-Denial session. [See the test results](hardware.md)
+These results combine the timed tests with the installed Denial session
+through boot 122. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
@@ -24,13 +24,16 @@ for measurements and limits.
 - Wi-Fi internet access and repository downloads under Denial
 - Persistent UFS root, Denial desktop and Mali-G77 Vulkan rendering
 - Accelerometer and gyroscope readings on demand
+- [All five camera sensors](camera.md) deliver previews at about 30 fps and full-mode JPEGs
 - Hardware JPEG encoding and decoding, plus video engine power cycling
 
 ### 🟡 Partially working
 
 | Component | What works | What remains |
 | --- | --- | --- |
-| Display | 60 Hz console, Linux logos, brightness and resume | Verify 90 Hz |
+| Camera experience | Upright main, selfie and 0.6× views, main autofocus | Colour, noise, auxiliary app controls and 60 fps |
+| Cellular | SIM detection and network registration | Long-term signal stability, calls and mobile data |
+| Display | 60 Hz console, Linux logos, brightness and resume | Verify 90 Hz and diagnose sluggish wake |
 | System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
 | Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
@@ -46,7 +49,7 @@ for measurements and limits.
 - **H.264 encoding and decoding** both fail when opening a session.
 
 **Untested or unconfirmed** features include the torch, notification
-LED, proximity sensor, barometer, GPS, UART, SPI, camera, modem and fingerprint
+LED, proximity sensor, barometer, GPS, UART, SPI and fingerprint
 reader. The phone may lack a barometer or notification LED.
 
 ## Documentation

@@ -71,7 +71,10 @@ Android was restored and the boot partition hash matched after both runs.
 | Ambient light | Partial | The TCS3701 returned raw IIO readings of 712 and 1032 on boot 68. Lux conversion and automatic brightness are unverified. See the [NanoHub guide](Documentation/iio/mt6885-nanohub.rst) for units and calibration. |
 | Proximity, barometer and GPS | Pending | No Linux proximity reading or GNSS fix yet. Android's sensor list did not expose a barometer. |
 | UART and SPI | Untested | No external loopback or peripheral transfer test. |
-| Camera, modem and fingerprint | Deferred | No functional test on this kernel. |
+| Camera capture | Working | All five modules streamed at about 30 fps and produced complete JPEGs on boot 122. [Camera results](camera.md) include the active modes and limits. |
+| Camera quality | Partial | Main autofocus works. Main, selfie and ultrawide are upright. Colour calibration, noise and fringing remain open. |
+| Cellular modem | Partial | MD1 responds to AT commands and the installed SIM registered. Signal loss was reported over longer use. Calls and data were outside the registration test. |
+| Fingerprint | Deferred | No functional test on this kernel. |
 
 ## Interpreting power results
 
