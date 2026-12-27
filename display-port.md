@@ -17,13 +17,23 @@ preparation, mode switching and brightness control for later transitions.
 
 | Panel mode | DRM clock | Panel setting | Evidence |
 | --- | --- | --- | --- |
-| 1080 × 2400, nominal 60 Hz | 163530 kHz | Preferred mode, command `0x60` with `0x00` | TE and DRM vblank measured near 60 Hz, including after wake |
-| 1080 × 2400, nominal 90 Hz | 251505 kHz | Alternate mode, command `0x60` with `0x10` | Mode and switch code present. Hardware cadence remains unverified. |
+| 1080 × 2400, 60 Hz | 167670 kHz | Preferred, command 0x60 with 0x00 | Boot 126 measured 60.22 Hz and 16.61 ms median vblank interval after wake |
+| 1080 × 2400, 90 Hz | 251505 kHz | Alternate, command 0x60 with 0x10 | Boot 126 measured 90.28 Hz and 11.08 ms median vblank interval |
 
-The panel selects the higher mode after DSI powers on and the lower mode
-before DSI powers down. Boot 86 recorded 30 TE intervals at 60 Hz and
-seven vblank intervals in 116231 µs after the power tests, about 60.2 Hz.
-Brightness readback changed from 400 to 640. These are panel control units.
+The driver programs the scan rate after each panel reset. The nominal
+pixel clock follows the 1150 × 2430 totals. The older 163530 kHz value
+made KMS report 58.519 Hz. Correcting that value alone did not fix
+scrolling after wake.
+
+On boot 125, switching from 60 to 90 Hz left the DSI link at 418 Mbps per
+lane. The panel produced 90 tearing-effect (TE) pulses per second while
+only 45 updates reached the display. Waking at 90 Hz brought up the link
+at 830 Mbps and updates reached 90 per second. Returning to 60 Hz kept
+the faster link until the next wake, when scrolling became choppy again.
+Boot 126 uses 830 Mbps per lane for both modes. The owner confirmed smooth
+60 Hz wake and no top-edge artifact on a direct switch to 90 Hz. A full
+modeset still briefly blanks the display. Power use at 60 Hz has not been
+compared with the lower link rate.
 
 ## Reproducing the display checks
 
@@ -33,11 +43,12 @@ Brightness readback changed from 400 to 640. These are panel control units.
 2. Repeat with `TEST_S2IDLE=1`. Expect a device test, an RTC wake and a
    brightness dip. Require a new frame completion on each enable, renewed
    TE after resume and brightness readbacks of 400 and 640.
-3. For a future 90 Hz test, select the alternate mode with a DRM modesetting
-   client. Compare the requested mode, independent TE pulses and measured
-   vblank intervals. Exercise a return to 60 Hz and a suspend cycle. The
-   current RAM shell has no general modesetting client and the checker
-   expects 57–63 Hz. Use a separate 90 Hz expectation for that experiment.
+3. In Denial, switch directly from 60 to 90 Hz during an animation. Compare
+   the mode from denialctl outputs, the TE log in dmesg and the display
+   mutex interrupt count over several seconds of continuous motion.
+   Static content needs few updates in command mode. Repeat after screen
+   sleep and wake at each rate. Watch the top edge during scrolling. The
+   RAM shell checker targets the preferred 60 Hz mode.
 
 Use the [boot guide](boot.md) for testing and restoration. The remaining
 notes explain the source material and the original register mapping.

@@ -21,6 +21,7 @@ for measurements and limits.
 - MT6315 processor and GPU voltage control over SPMI
 - DRAM scaling from 1534 to 3733 MT/s with CPU demand
 - Touchscreen, power and volume keys, screen sleep and wake
+- [60 and 90 Hz display](display-port.md), console, Linux logos and brightness control
 - Wi-Fi internet access and repository downloads under Denial
 - Persistent UFS root, Denial desktop and Mali-G77 Vulkan rendering
 - Accelerometer and gyroscope readings on demand
@@ -33,7 +34,6 @@ for measurements and limits.
 | --- | --- | --- |
 | Camera experience | Upright main, selfie and 0.6× views, main autofocus | Colour, noise, auxiliary app controls and 60 fps |
 | Cellular | SIM detection and network registration | Long-term signal stability, calls and mobile data |
-| Display | 60 Hz console, Linux logos, brightness and resume | Verify 90 Hz and diagnose sluggish wake |
 | System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
 | Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
@@ -66,7 +66,7 @@ that still have Android userdata.
 | Diagnose a stuck splash, black screen, missing USB or power errors | [Troubleshooting](troubleshooting.md) |
 | See measurements, limitations and the boot history | [Hardware results](hardware.md) |
 | Trace LK handoff, board selection and driver ownership | [Kernel architecture](architecture.md) |
-| Compare the two display paths or investigate 90 Hz | [Display port](display-port.md) |
+| Compare the two display paths or check refresh rates | [Display port](display-port.md) |
 | Interpret sensor units and calibration | [NanoHub IIO guide](Documentation/iio/mt6885-nanohub.rst) |
 | Find a host utility or initramfs test | [Tool reference](reno5pro/README.md) |
 | Review device tree schemas and related implementations | [Bindings](Documentation/devicetree/bindings/) and [port references](references.md) |

@@ -89,8 +89,8 @@ when changing a board node, memory reservation or profile selector.
 The panel retains an image between transfers. A static console can remain
 visible after updates stop. Verify changing text, DSI completion interrupts,
 tearing-effect (TE) pulses, vblank cadence and brightness readback together.
-The panel driver contains a 90 Hz mode. The recorded validation covers
-60 Hz. See [display details](display-port.md) for registers and mode checks.
+Both 60 Hz and 90 Hz use 830 Mbps per lane for command transfers.
+See [display details](display-port.md) for registers and mode checks.
 
 ## Power, memory and I/O
 

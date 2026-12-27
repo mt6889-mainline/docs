@@ -291,8 +291,9 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
                 f'CPH2201 video clock {base} suspended' in part
                 for base in ('1600f000', '1602f000', '17000000', '17800000')))
         if kms:
+            clock = 167670 if v2 else 163530
             check(f'{phase} active DSI mode', re.search(
-                r'CPH2201 KMS DSI 1080x2400 clock 163530 kHz fb [1-9]\d*$', part, re.MULTILINE))
+                rf'CPH2201 KMS DSI 1080x2400 clock {clock} kHz fb [1-9]\d*$', part, re.MULTILINE))
         check(f'{phase} battery current',
               re.search(r'bq28z610-0/current_now -?\d+$', part, re.MULTILINE) is not None)
         check(f'{phase} MP2650 state and limits',
