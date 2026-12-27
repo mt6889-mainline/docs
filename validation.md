@@ -92,12 +92,65 @@ python3 "$T/check-boot.py" --require-arch --require-kms "$log"
 | `--require-arch` | Arch Bash check and a configured high-speed gadget with a timed RAM disk |
 | `--require-kms` | Active DSI scanout. The checker detects v2 from its DRM startup message. |
 | `--require-cpu` | Full CPU sweeps, CCI and supply readings, governor restoration and all eight pinned workers |
+| `--require-pmif` | PMIF binding, both MT6315s and GPU voltage settings |
+| `--require-dram` | Nine DRAM steps with PHY readback and verified memory patterns |
+| `--require-emi` | All ten CPU-driven EMI samples and the DRAM steps |
+| `--require-buses` | Clock providers, AP I²C adapters, both GCE mailboxes and SMI devices on v2 with TEST_DRAM=1 |
+| `--require-haptics` | AW8697 input registration and RAM playback state |
 | `--require-input` | A touch press and both volume keys during the timed loop |
 | `--require-s2idle` | Suspend-to-idle entry and an RTC wake after the device test |
 | `--require-audio` | Progress of capture DMA and an audio rail cycle |
 | `--require-sensors` | SCP startup and two reading sets for all four NanoHub channels |
 | `--require-radios` | Connectivity startup, Wi-Fi readiness and Bluetooth HCI replies |
 | `--require-wifi-scan` | Passive reception and successful interface cycles on the current radio profile |
+
+### Verify PMIF, DRAM and board buses
+
+Use the current `mainline/mt6889` kernel through `e73677652` or later.
+To build the continuous-display test, run the following from the project
+root. Follow [Boot and restore](boot.md) before checking a new log.
+
+```bash
+T=docs-mt6889/reno5pro
+TEST_CPU=1 TEST_DRAM=1 TEST_S2IDLE=0 TEST_AUDIO=0 bash "$T/build.sh" arch-v2-test
+```
+
+For the saved result, run the complete check locally.
+
+```bash
+python3 "$T/check-boot.py" --require-arch --require-kms --require-cpu \
+    --require-pmif --require-dram --require-emi --require-buses \
+    --require-sensors --require-haptics out/boot-94.log
+```
+
+The host compares the PMIF and SPMI master ranges, AP channel, three
+clock inputs and both MT6315 IDs against the live Android tree. The
+kernel test checks PMIF binding, GPU voltage changes, CPU and SRAM
+selectors and transaction errors. These readings show programmed values.
+They do not measure the physical rail voltages.
+
+The following rates came from the DDR PHY while one cluster at a time
+changed frequency. The other cluster stayed at minimum.
+
+| Cluster | Minimum | Step 4 | Step 7 | Maximum | Back at minimum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A55, MT/s | 1534 | 2366 | 2366 | 3733 | 1534 |
+| A77, MT/s | 1534 | 2366 | 3068 | 3733 | 1534 |
+
+With both policies at minimum, the test requests 3733, 3068, 2366,
+1866 and 1534 MT/s and then reverses the sequence. Each step checks a
+16 MiB pattern. The test restores the original governor and floor. A
+higher independent bandwidth vote can prevent a downshift. Investigate
+any mismatch with the phone at idle. This short run does not establish
+long-term memory stability or battery savings.
+
+The four I²C wrapper clocks, nine active AP adapters, two GCE mailboxes,
+two SMI common devices and six arbiters must match the expected addresses.
+The timed test checks the haptic input device and the controller's playback
+state after the 80 ms request. On boot 94 this check passed, yet the
+person holding the handset felt no vibration. Record physical feedback
+separately. Missing sleep or manual input events are expected for an
+unattended continuous-display run.
 
 ### Verify CPU and CCI scaling
 

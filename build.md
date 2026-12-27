@@ -22,7 +22,7 @@ df -h .
 
 | Input | Purpose |
 | --- | --- |
-| `linux-7.4/` on `mainline/mt6889` at `768752ba7` or later | Kernel, board descriptions and configurations |
+| `linux-7.4/` on `mainline/mt6889` at `e73677652` or later | Kernel, board descriptions and configurations |
 | `docs-mt6889/` on `mt6889/docs` | Host tools, initramfs sources, tests and guides |
 | `clang/bin/` | LLVM tools for arm64 and static PID 1 |
 | `boot.img` | Exact v2 packaging template checked by [pack.py](reno5pro/pack.py) |
@@ -142,12 +142,26 @@ Rebuilding replaces the same target's files. A failed build can leave an
 older image in place. Record the build flags, hash and both Git revisions.
 Only proceed after a successful build and checksum check.
 
+### Optional AW8697 waveform
+
+For the haptic test, copy the waveform from this CPH2201 while Android
+is running. The Arch ramdisk builder verifies the local file against its
+known digest. Keep the file outside Git. The input driver needs this file
+at probe time. Without it, omit `--require-haptics` and expect no pulse.
+
+```bash
+adb -s "$(cat .work/device/serial)" pull /odm/firmware/aw8697_haptic_235.bin .work/device/
+```
+
 ### Timed checks
 
 - `TEST_CPU=1` sweeps both CPU clusters in both directions and runs a
   short pinned workload on all eight cores. Default timed builds sample
   four steps per cluster to conserve console log space. Use the
   [CPU validation procedure](validation.md#verify-cpu-and-cci-scaling).
+- `TEST_DRAM=1` checks the five trained rates used by Linux, takes DDR
+  PHY readings during CPU transitions and verifies 16 MiB of memory at
+  each floor. It also logs the clock and I²C controller addresses. Pair it with `TEST_CPU=1` for the full EMI check.
 - `TEST_S2IDLE=1` requests a device suspend test followed by RTC wake from
   suspend-to-idle. On v2 expect two planned blanks and a brightness test.
   By default, both timed display profiles skip blanking and dimming.

@@ -67,8 +67,10 @@ idle transition that needs verification.
 - **Sensors** — Look for `mt6885-nanohub` among the IIO device names.
   An MT6360 ADC is a different device. Review the [units and calibration](Documentation/iio/mt6885-nanohub.rst)
   before interpreting magnetic field or illumination values.
-- **Vibration** — The AW8697 ID transaction timed out on I²C9. The current
-  board disables the bus. A missing buzz is expected on this branch.
+- **Vibration** — Check for the AW8697 input device and RAM playback state
+  0x7. If probe fails, check the waveform file, pull-ups on pins 120 and
+  121, the common timing registers and AP channel selection on I²C9.
+  Boot 94 reported playback, but the person holding the phone felt no pulse.
 
 For an issue report, include the target, kernel and tools commits, build
 flags, first failing message, recovery outcome and a short redacted log.
