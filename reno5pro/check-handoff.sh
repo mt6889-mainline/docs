@@ -124,6 +124,20 @@ static void check_radios(const void *stock, const void *board)
 static void check_video_smi(const void *stock, const void *board)
 {
     unsigned int seen = 0;
+    unsigned int expected = (1U << 4) | (1U << 5) | (1U << 7) | (1U << 8);
+    int cam = fdt_node_offset_by_compatible(board, -1, "mediatek,mt6885-camsv");
+    if (cam >= 0) {
+        int stock_cam = fdt_node_offset_by_compatible(stock, -1, "mediatek,camsv1");
+        compare_property(stock, stock_cam, board, cam, "reg", 16);
+        compare_property(stock, stock_cam, board, cam, "interrupts", 12);
+        int len;
+        const fdt32_t *io = fdt_getprop(board, cam, "iommus", &len);
+        assert(io && len == 2 * sizeof(*io));
+        int mm = fdt_node_offset_by_phandle(board, fdt32_to_cpu(io[0]));
+        assert(mm >= 0 && !fdt_node_check_compatible(board, mm, "mediatek,mt6885-iommu-mm"));
+        assert(fdt32_to_cpu(io[1]) == ((14U << 5) | 3U));
+        expected |= 1U << 14;
+    }
     int node = -1;
 
     while ((node = fdt_node_offset_by_compatible(board, node, "mediatek,mt6893-smi-larb")) >= 0) {
@@ -132,7 +146,7 @@ static void check_video_smi(const void *stock, const void *board)
         assert(id && len == sizeof(*id));
         unsigned int n = fdt32_to_cpu(*id);
         if (n < 2) continue;
-        assert(n == 4 || n == 5 || n == 7 || n == 8);
+        assert(n < 32 && (expected & (1U << n)));
         assert(!(seen & (1U << n)));
         seen |= 1U << n;
         char name[40];
@@ -147,10 +161,12 @@ static void check_video_smi(const void *stock, const void *board)
                                    "/mdp_smi_common@1f002000" : "/smi_common@1411f000");
         compare_property(stock, orig, board, common, "reg", 16);
         const fdt32_t *port = fdt_getprop(board, node, "mediatek,comm-port-id", &len);
-        assert(port && len == sizeof(*port) && fdt32_to_cpu(*port) == (n < 7 ? 2 : 3));
+        assert(port && len == sizeof(*port) && fdt32_to_cpu(*port) == (n == 14 ? 6 : n < 7 ? 2 : 3));
     }
-    assert(seen == ((1U << 4) | (1U << 5) | (1U << 7) | (1U << 8)));
+    assert(seen == expected);
     puts("Verified four codec LARBs and both SMI common routes against OPPO.");
+    if (cam >= 0)
+        puts("Verified CAMSV0, LARB14 and the multimedia IOMMU route.");
 }
 
 static void check_clocks(const void *stock, int a, const void *board, int b, int count)
