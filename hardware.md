@@ -63,7 +63,7 @@ Android was restored and the boot partition hash matched after both runs.
 | Audio | Partial | MT6885 and MT6359 register playback and capture. The 48 kHz capture pointer advanced 3104 frames on boot 68 and VAUD18 switched on and off. Microphone signal, headset routing and speaker output remain unverified. |
 | Torch and notification light | Unverified | Two MT6360 flash channels registered at brightness zero. Neither has a confirmed light output. A physical notification LED is unconfirmed. |
 | Vibration | Failing | On I²C9 the AW8697 identified itself, verified RAM contents and returned state 0x7 for an 80 ms request. No pulse was felt on boot 94. |
-| Wi-Fi | Partial | Gen4m brings up wlan0 without a firmware reset. Boot 85 completed 38 channels per scan. Boot 86 received beacons in both bands on all three scans. Association, DHCP and data transfer remain untested. |
+| Wi-Fi | Working | Gen4m received beacons in both bands. On boot 98 the installed system used wlan1 as its internet route and pacman downloaded repository databases. |
 | Radio power management | Partial | On boots 85 and 86, the test changed and restored the nl80211 power-save setting on each interface cycle. No AHB RX sleep protection errors appeared. Connected suspend and actual power draw remain untested. |
 | Bluetooth | Partial | On boot 86 hci0 returned its version, verified its factory address and reported LE features after an idle interval during a Wi-Fi scan. Pairing, data transfer and Bluetooth audio remain untested. |
 | Accelerometer and gyroscope | Works on demand | The LK-staged SCP runs NanoHub. The BMI160 returned changing three-axis readings through IIO. The driver sent factory calibration for acceleration, gyro and light. Continuous streaming remains untested. |

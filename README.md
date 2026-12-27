@@ -21,6 +21,7 @@ for measurements and limits.
 - MT6315 processor and GPU voltage control over SPMI
 - DRAM scaling from 1534 to 3733 MT/s with CPU demand
 - Touchscreen, power and volume keys, screen sleep and wake
+- Wi-Fi internet access and repository downloads under Denial
 - Persistent UFS root, Denial desktop and Mali-G77 Vulkan rendering
 - Accelerometer and gyroscope readings on demand
 - Hardware JPEG encoding and decoding, plus video engine power cycling
@@ -32,7 +33,6 @@ for measurements and limits.
 | Display | 60 Hz console, Linux logos, brightness and resume | Verify 90 Hz |
 | System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
-| Wi-Fi | Passive scans on 2.4 and 5 GHz, power-save toggle | Connect, obtain an IP address and transfer data |
 | Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
 | Audio | Audio devices register and capture buffer advances | Verify microphone, speaker and headset sound |
 | USB | USB network, serial console and read-only storage | Writable transfers and OTG host mode |
