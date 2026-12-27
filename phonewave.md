@@ -67,3 +67,30 @@ The USB network gives the phone 10.77.71.2 and the computer 10.77.71.1.
 A working USB link alone does not provide internet. The release boot
 image contains no test SSH key. Keep the device connected to a trusted
 computer during maintenance.
+
+## Pacman download sandbox
+
+The December image runs pacman downloads as alpm. If a refresh reports
+both missing Landlock support and a failure switching to alpm, check the
+running kernel before changing the account. The downloader sets up its
+filesystem sandbox before it changes user. The second message can refer
+to the same setup failure.
+
+    sudo cat /sys/kernel/security/lsm
+    pacman-conf DownloadUser
+    getent passwd alpm
+    grep -E '^CONFIG_(SECURITY_LANDLOCK|SECCOMP_FILTER|LSM)=' /usr/lib/modules/$(uname -r)/config
+
+The active list must include landlock. The CPH2201 packaging script checks
+both the kernel options and the default LSM list. Installing an updated
+boot image leaves the account, packages and sandbox settings intact.
+
+If repository names fail to resolve, check the network separately.
+
+    ip route show default
+    resolvectl status
+    getent ahostsv4 packages.denialwm.org
+
+A database refresh only downloads repository metadata. Check Mesa package
+compatibility above before upgrading this image. Avoid installing single
+packages against a partially updated system.
