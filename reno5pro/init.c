@@ -543,6 +543,17 @@ static int sweep_cluster(int cpu, char rails[][320])
 		snprintf(line, sizeof(line), "CPH2201 DVFS %d %d %s %s %s %s %s %s\n",
 			 cpu, n, actual, cci, uv[0], uv[1], uv[2], uv[3]);
 		put("/dev/kmsg", line);
+		if (TEST_DRAM && (n == 0 || n == 4 || n == 7 || n == 15 || n == 31)) {
+			char rate[24];
+
+			msleep(10);
+			if (read_value("/sys/class/devfreq/10012000.system-controller/cur_freq",
+				       rate, sizeof(rate)))
+				return -1;
+			snprintf(line, sizeof(line), "CPH2201 EMI %d %d CCI %s PHY %s\n",
+				 cpu, n, cci, rate);
+			put("/dev/kmsg", line);
+		}
 	}
 	return 0;
 }
@@ -594,6 +605,59 @@ static void check_cpu_load(void)
 	put("/dev/kmsg", line);
 }
 
+/* Exercise DRAM floors without bypassing hardware bandwidth arbitration. */
+static void check_dram(void)
+{
+	static const char * const floors[] = {
+		"3733000000", "3068000000", "2366000000", "1866000000", "1534000000",
+		"1866000000", "2366000000", "3068000000", "3733000000"
+	};
+	char governor[32], min[32], rate[32], line[128];
+	volatile unsigned int *buf;
+	const size_t size = 16 * 1024 * 1024;
+	int failed = 1;
+
+	if (chdir("/sys/class/devfreq/10012000.system-controller")) {
+		put("/dev/kmsg", "CPH2201 DRAM devfreq unavailable\n");
+		return;
+	}
+	if (read_value("governor", governor, sizeof(governor)) ||
+	    read_value("min_freq", min, sizeof(min)))
+		goto out;
+	buf = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (buf == MAP_FAILED)
+		goto out;
+	if (put("min_freq", floors[0]) || put("governor", "powersave"))
+		goto restore;
+	for (unsigned int i = 0; i < ARRAY_SIZE(floors); i++) {
+		unsigned int seed = 0x9e3779b9U * (i + 1);
+
+		if (put("min_freq", floors[i]))
+			goto restore;
+		msleep(15);
+		if (read_value("cur_freq", rate, sizeof(rate)))
+			goto restore;
+		for (size_t j = 0; j < size / sizeof(*buf); j++)
+			buf[j] = seed ^ j;
+		for (size_t j = 0; j < size / sizeof(*buf); j++)
+			if (buf[j] != (seed ^ j))
+				goto restore;
+		snprintf(line, sizeof(line), "CPH2201 DRAM floor %s PHY %s memory OK\n",
+			 floors[i], rate);
+		put("/dev/kmsg", line);
+	}
+	failed = 0;
+restore:
+	if (put("governor", governor))
+		failed = 1;
+	if (put("min_freq", min))
+		failed = 1;
+	munmap((void *)buf, size);
+out:
+	put("/dev/kmsg", failed ? "CPH2201 DRAM test failed\n" : "CPH2201 DRAM policy restored\n");
+	chdir("/");
+}
+
 static void check_cpufreq(void)
 {
 	char paths[2][96], gov[2][32], low[2][32], high[2][32], rails[4][320];
@@ -621,6 +685,9 @@ static void check_cpufreq(void)
 		for (int i = 0; i < 2; i++)
 			if (chdir(paths[i]) || sweep_cluster(i * 4, rails))
 				goto restore;
+	/* Neither CPU policy may hold a high EMI vote during the floor test. */
+	if (TIMEOUT && TEST_DRAM)
+		check_dram();
 	failed = 0;
 restore:
 	for (int i = 0; i < saved; i++) {
@@ -1026,6 +1093,12 @@ static void report_hardware(void)
 	report_class("leds", "max_brightness");
 	report_class("leds", "brightness");
 	report_driver("clk-mt6885-mfg");
+	report_driver("clk-mt6885-mcu");
+	report_driver("clk-mt6893-apmixed");
+	report_driver("clk-mt6893-topck");
+	report_driver("clk-mt6893-infra_ao");
+	report_driver("clk-mt6893-imp_iic_wrap");
+	report_driver("i2c-mt65xx");
 	report_video_power(false);
 	report_driver("panfrost");
 	check_gpu();
