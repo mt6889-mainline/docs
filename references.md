@@ -41,8 +41,14 @@ in enable_subsys_hwcg(). Restore those gates before bringing up a
 child. On wake, keep the shared MM and MM2 protection bits held by
 other domains that are still off.
 
-MT6891 7d6d196fa and 4279707b6 provide PMIF and LVTS references. The
-Reno5 Pro already imports the live thermal calibration. 12c8d724d and
+MT6891 7d6d196fa initializes SWINF before registering PMICs and tracks
+active controllers for removal. The Reno5 Pro uses MT6873-compatible
+PMIF channel 2 with its own rail assignments. Keep both CPU bucks on
+USID 6 and permit GPU power gating on USID 7. The Linux 7.4 implementation
+uses managed cleanup for each registered bus. No LM36273 is needed.
+
+MT6891 4279707b6 covers LVTS. The Reno5 Pro already imports the live
+thermal calibration. 12c8d724d and
 6c366e879 cover clock switching and serialized CPU/CCI regulator votes.
 The CPH2201 sign-off data matches `FY_6885TTbl` in OPPO 4.19 under
 `drivers/misc/mediatek/base/power/cpufreq_v1/src/mach/mt6885/mtk_cpufreq_opp_pv_table.h`.
@@ -50,7 +56,9 @@ The selector unit is 6.25 mV. The three tables contain 16 points each.
 Each CPU point requests the fastest CCI point at or below its voltage,
 following the voltage lookup in `mtk_cpufreq_main.c`. Boots 88 through 90
 confirmed the resulting rates and shared rail settings. Xaga 660612596dd5
-uses a DRAM floor. Establish the MT6885 DVFSRC firmware interface first.
+uses a DRAM floor. On MT6885 the working interface is SPM VCOREFS.
+OPPO's cm_mgr_v1/mt6885 policy informed the bandwidth tiers. Our CCI
+votes approximate cluster demand and do not duplicate the Android policy.
 
 MT6891 374e71486 reads 14 EEM words and merges two big banks. OPPO's
 4.19 eem_v2/mt6885/mtk_eem.c reads 18 words starting at 50, using

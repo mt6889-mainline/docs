@@ -98,7 +98,10 @@ The panel driver contains a 90 Hz mode. The recorded validation covers
 | --- | --- |
 | CPU | `drivers/clk/mediatek/clk-mt6885-mcu.c` parks each cluster on the 26 MHz reference before retuning. The four A77 PLLs switch together. `drivers/cpufreq/mediatek-cpufreq.c` controls voltage and frequency. CPU idle uses PSCI. |
 | CPU interconnect | `drivers/devfreq/mtk-cci-devfreq.c` follows the higher of the CPU policies’ required CCI operating points. The A55s and CCI share `6_vbuck3` and `vsram_proc2`. The A77s use `6_vbuck1` and `vsram_proc1`. |
-| Interconnect | `drivers/interconnect/mediatek/mt6885.c` describes EMI endpoints. `drivers/soc/mediatek/mtk-dvfsrc.c` preserves firmware control. Bandwidth requests alone do not prove a DRAM rate change. |
+| SPMI | `drivers/spmi/spmi-mtk-pmif.c` uses the MT6873-compatible register layout for MT6885. PMIF at 0x10027000 uses AP channel 2 and the master at 0x10029000. The PMICs use USIDs 6 and 7. |
+| DRAM | `drivers/soc/mediatek/mtk-dvfsrc-mt6885.c` checks LK training data and the VCORE bin, programs the SPM policy and reads the physical rate from the DDR PHY. The powersave governor releases the software floor so hardware can arbitrate client requests. |
+| Interconnect | `drivers/interconnect/mediatek/mt6885.c` combines peak and average requests in a single active bandwidth bucket. The CCI OPP table uses CPU demand as a proxy and releases its vote at 520 MHz. |
+| I²C | `drivers/i2c/busses/i2c-mt65xx.c` uses the AP register bank at offset 0x100 on controllers 2, 4, 8 and 9. These adapters permit up to eight bytes per direction. GPIO118 and GPIO119 remain with the SCP. |
 | Multimedia power | `drivers/pmdomain/mediatek/mt6893-pm-domains.h` and `mtk-pm-domains.c` sequence power and shared bus protection. MDP gates must be available for linked codec transitions. |
 | Memory clients | `drivers/memory/mtk-smi-downstream.c` manages the v2 local arbiters. `drivers/iommu/mtk_iommu.c` routes codec traffic through the multimedia units. LK scanout retains its physical addressing. |
 | Regulators and temperature | MT6315 bucks feed CPU and GPU rails. `drivers/thermal/mediatek/lvts_thermal.c` consumes thermal calibration. `drivers/power/supply/mp2650_charger.c` reports charger settings. Active charging policy remains incomplete. |
@@ -127,7 +130,7 @@ The panel driver contains a 90 Hz mode. The recorded validation covers
   separately from PCM registration and DMA activity.
 - **Input** — `drivers/input/touchscreen/s6sy792.c` handles touch. Volume
   keys deliver input events. `drivers/input/misc/aw8697.c` contains the
-  haptic driver, but the board disables its unresponsive I²C bus.
+  haptic driver. It verifies the waveform in RAM on I²C9 before registering force feedback.
 
 ## PID 1, logs and restart
 
