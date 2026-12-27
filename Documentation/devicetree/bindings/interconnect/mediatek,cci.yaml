@@ -27,6 +27,10 @@ properties:
               - mediatek,mt7988-cci
           - const: mediatek,mt8183-cci
 
+  interconnects:
+    maxItems: 1
+    description: Path from the CPU complex to the external memory interface.
+
   clocks:
     items:
       - description:
@@ -71,6 +75,9 @@ if:
 then:
   required:
     - sram-supply
+else:
+  properties:
+    interconnects: false
 
 additionalProperties: false
 
