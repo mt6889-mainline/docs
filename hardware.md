@@ -79,13 +79,33 @@ Android was restored and the boot partition hash matched after both runs.
 
 ## Interpreting power results
 
-Two early boots logged RCU stalls on the Cortex-A77 cluster. CPU 5
-stalled on image 130 and CPU 6 stopped answering diagnostic interrupts
-on image 136. USB pings still worked while SSH logins and the UI stopped
-responding. The modem continued reporting registration during the second
-stall. Boots 138–140 ran without another observed stall. The cause is
-unresolved. The separate CMDQ fix protects the display timeout reporting
-path when platform debug callbacks are missing.
+**Intermittent startup stalls remain unresolved.** Two of the 64 saved
+boot journals reviewed through image 141 recorded an RCU stall. CPU 5
+stalled on image 130 during audio work and CPU 6 stopped answering
+backtrace requests on image 136 during modem work. The modem continued
+reporting registration during the second stall. These boots used
+different builds and workloads, so the count does not estimate a failure
+rate. The separate CMDQ fix protects the display timeout reporting path
+when platform debug callbacks are missing.
+
+On image 141, synchronous full-range changes from the local cluster
+typically took 1.9 ms on the A55s and 2.1–2.2 ms on the A77s. The board
+had declared 0.5 ms. Image 142 sets a 3 ms transition budget and the
+default schedutil interval becomes 4.5 ms. All 16 operating points on
+both clusters were used. Eight pinned workers verified 10,921 integer
+calculation bursts during a 14-second test. Named CPU sensors peaked at
+47.3°C during that test. The next ordinary boot reached 84.5°C briefly
+during startup and completed without a stall.
+
+The following restart (142c) reproduced the freeze. The
+[CPU monitor](validation.md#watch-cpu-activity-on-phonewave) recorded
+CPU 3's timer count at 5,842 from 23.68 seconds through the first
+nonzero RCU stall count at 44.68 seconds. All seven other counters
+advanced. Both clusters were below the 80°C passive threshold at the
+first sample in that interval. USB pings continued while new SSH logins
+timed out. CPU 3 is a Cortex-A55. The evidence spans both clusters and
+does not establish hardware failure, a thermal shutdown or a modem fault.
+The timing correction alone did not prevent the freeze.
 
 On boot 60, bit 19 in both SPM power status registers cleared after
 unused clock cleanup and returned when the codec tests started. MDP no
