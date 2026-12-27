@@ -71,13 +71,14 @@ existing authentication settings. Verify the PIN and storage encryption
 separately before storing private data.
 
 The original Mesa build lacks a G77 entry. The boot tail prepares two
-version-checked RAM copies for Denial. Use a G77-aware Mesa package set
-for future upgrades. The local mesa-denial recipe includes the source fix.
-A different package hash disables the compatibility step automatically.
+version-checked RAM copies for Denial. The [G77 package set](mesa-g77/README.md)
+includes a source-level model entry and a Valhall v9 PanVK backend. Check the
+new drivers on the phone before installation. A different package hash skips
+this compatibility step on the next boot.
 
 The kernel includes Rust Binder, private networking for the Android
 container and Panfrost timeline synchronization. The Droidloom bridge
-uses the host's G77 copies. The daemon mounts a separate hash-checked
+uses the host's Mesa drivers. The daemon mounts a separate hash-checked
 Android Gallium copy read-only in its own namespace. The installed
 libraries remain unchanged. To check startup under your normal account,
 run the following and open Android Settings.

@@ -62,5 +62,11 @@ for i in gl gles vulkan; do
 done
 cd "$out"
 sed "s/@SHA@/${_commit:0:10}/g" "$here/preview.sh" > preview.sh
-sha256sum "${packages[@]}" checks/{gl,gles,vulkan} preview.sh > SHA256SUMS
+cp "$here/README.md" .
+sha256sum "${packages[@]}" checks/{gl,gles,vulkan} preview.sh README.md > SHA256SUMS
 sha256sum -c SHA256SUMS
+cd "$root/out"
+archive=mesa-g77-aarch64.tar.zst
+bsdtar --zstd -cf "$archive" "${packages[@]/#/mesa-g77/}" \
+    mesa-g77/{checks/gl,checks/gles,checks/vulkan,preview.sh,README.md,SHA256SUMS}
+sha256sum "$archive" > "$archive.sha256"
