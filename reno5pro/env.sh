@@ -7,7 +7,9 @@ mkdir -p "$TMPDIR" "$XDG_CACHE_HOME" "$ROOT/out"
 export LOCALVERSION=""
 export ARCH=arm64 LLVM="$ROOT/clang/bin/" CROSS_COMPILE=aarch64-linux-gnu-
 export KBUILD_BUILD_USER=reno KBUILD_BUILD_HOST=mainline
-if [[ ${RENO_DISPLAY:-lk} == v2 ]]; then
+if [[ ${RENO_DISPLAY:-lk} == phonewave ]]; then
+    export RENO_BUILD="$ROOT/.work/denial/kernel-build" RENO_DTB=mt6885-oppo-reno5pro-radios
+elif [[ ${RENO_DISPLAY:-lk} == v2 ]]; then
     export RENO_BUILD="$ROOT/.work/vendor" RENO_DTB=mt6885-oppo-reno5pro-v2
 elif [[ ${RENO_DISPLAY:-lk} == video ]]; then
     export RENO_BUILD="$ROOT/.work/video" RENO_DTB=mt6885-oppo-reno5pro-video
