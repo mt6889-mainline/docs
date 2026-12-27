@@ -167,7 +167,7 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
                   for gov, uv in [('powersave', 625000), ('performance', 750000)]))
         check('PMIF transactions without errors', not found(
             r'failed to wait for SWINF|(?:spmi-mtk|mt6315).*?(?:failed|timeout|error)'))
-    if require_buses or 'CPH2201 mtk_cmdq_mbox bound to 10318000.mailbox' in log:
+    if require_buses or (v2 and 'CPH2201 i2c-mt65xx bound to' in log):
         for driver, kind, bases in [
                 ('clk-mt6885-mcu', 'clock-controller', 'c53a000'),
                 ('clk-mt6893-apmixed', 'clock-controller', '1000c000'),
@@ -186,7 +186,7 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
         check('I2C transfers without errors', not found(
             r'i2c-mt65xx .*?(?:timeout|failed|timed out)|aw8697 .*?failed'))
     if require_haptics or 'CPH2201 AW8697 80 ms rumble submitted' in log:
-        check('AW8697 waveform verification and RAM playback',
+        check('AW8697 waveform and controller playback state',
               found(r'CPH2201 input\d+/name AW8697 haptics$') and
               'CPH2201 AW8697 80 ms rumble submitted' in log and
               'aw8697 9-005a: RAM playback state 0x7' in log and
@@ -422,7 +422,7 @@ if __name__ == '__main__':
     parser.add_argument('--require-pmif', action='store_true',
                         help='require PMIF, MT6315 CPU and GPU regulator readbacks')
     parser.add_argument('--require-buses', action='store_true',
-                        help='require board I2C, wrapper clocks, both GCE mailboxes and SMI')
+                        help='require v2 TEST_DRAM=1 I2C, clock, GCE and SMI reports')
     parser.add_argument('--require-emi', action='store_true',
                         help='require full CPU-driven EMI sampling and all DRAM floors')
     parser.add_argument('--require-dram', action='store_true',

@@ -1093,12 +1093,15 @@ static void report_hardware(void)
 	report_class("leds", "max_brightness");
 	report_class("leds", "brightness");
 	report_driver("clk-mt6885-mfg");
-	report_driver("clk-mt6885-mcu");
-	report_driver("clk-mt6893-apmixed");
-	report_driver("clk-mt6893-topck");
-	report_driver("clk-mt6893-infra_ao");
-	report_driver("clk-mt6893-imp_iic_wrap");
-	report_driver("i2c-mt65xx");
+	/* Keep room for the boot marker in the fixed-size LK log. */
+	if (TEST_DRAM) {
+		report_driver("clk-mt6885-mcu");
+		report_driver("clk-mt6893-apmixed");
+		report_driver("clk-mt6893-topck");
+		report_driver("clk-mt6893-infra_ao");
+		report_driver("clk-mt6893-imp_iic_wrap");
+		report_driver("i2c-mt65xx");
+	}
 	report_video_power(false);
 	report_driver("panfrost");
 	check_gpu();
