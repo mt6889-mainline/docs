@@ -56,7 +56,9 @@ def check_dvfs(log, check, require_cpu):
 
 def check_boot(log, require_input, require_s2idle=False, require_arch=False, require_kms=False,
                require_audio=False, require_sensors=False, require_radios=False,
-               require_wifi_scan=False, require_cpu=False):
+               require_wifi_scan=False, require_cpu=False, require_dram=False,
+               require_emi=False, require_buses=False, require_pmif=False,
+               require_haptics=False):
     missing = []
 
     def check(label, passed):
@@ -156,6 +158,60 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
     dvfs = require_cpu or 'CPU and CCI DVFS' in log or 'CPH2201 DVFS ' in log
     if dvfs:
         check_dvfs(log, check, require_cpu)
+    if require_pmif or dvfs:
+        check('SPMI PMIF channel and MT6315 supplies',
+              'CPH2201 spmi-mtk bound to 10027000.spmi' in log and
+              all(found(rf'CPH2201 {rail} [1-9]\d* uV enabled$')
+                  for rail in ('6_vbuck1', '6_vbuck3', '7_vbuck3')) and
+              all(f'CPH2201 {gov} 7_vbuck1 selector {uv} uV' in log
+                  for gov, uv in [('powersave', 625000), ('performance', 750000)]))
+        check('PMIF transactions without errors', not found(
+            r'failed to wait for SWINF|(?:spmi-mtk|mt6315).*?(?:failed|timeout|error)'))
+    if require_buses or 'CPH2201 mtk_cmdq_mbox bound to 10318000.mailbox' in log:
+        for driver, kind, bases in [
+                ('clk-mt6885-mcu', 'clock-controller', 'c53a000'),
+                ('clk-mt6893-apmixed', 'clock-controller', '1000c000'),
+                ('clk-mt6893-topck', 'clock-controller', '10000000'),
+                ('clk-mt6893-infra_ao', 'clock-controller', '10001000'),
+                ('clk-mt6893-imp_iic_wrap', 'clock-controller',
+                 '11008000 11cb2000 11d05000 11f02000'),
+                ('i2c-mt65xx', 'i2c', '11015000 11cb0000 11cb1000 11d01000 11d02000 '
+                                      '11d03000 11d04000 11f00000 11f01000'),
+                ('mtk_cmdq_mbox', 'mailbox', '10228000 10318000'),
+                ('mtk-smi-common', 'smi-common', '1411f000 1f002000'),
+                ('mtk-smi-larb-legacy', 'smi-larb',
+                 '14118000 14119000 1600d000 1602e000 17010000 17810000')]:
+            devices = set(re.findall(rf'CPH2201 {driver} bound to (\S+)$', log, re.MULTILINE))
+            check(f'{driver} device addresses', devices == {f'{base}.{kind}' for base in bases.split()})
+        check('I2C transfers without errors', not found(
+            r'i2c-mt65xx .*?(?:timeout|failed|timed out)|aw8697 .*?failed'))
+    if require_haptics or 'CPH2201 AW8697 80 ms rumble submitted' in log:
+        check('AW8697 waveform verification and RAM playback',
+              found(r'CPH2201 input\d+/name AW8697 haptics$') and
+              'CPH2201 AW8697 80 ms rumble submitted' in log and
+              'aw8697 9-005a: RAM playback state 0x7' in log and
+              not found(r'aw8697 .*?(?:failed|timeout)|i2c-mt65xx 11cb1000.i2c: FIFO timeout'))
+    if require_emi or 'CPH2201 EMI ' in log:
+        emi = re.findall(r'CPH2201 EMI (\d+) (\d+) CCI (\d+) PHY (\d+)$', log, re.MULTILINE)
+        full = require_emi or 'CPH2201 checking CPU and CCI DVFS' in log
+        expected = [(cpu, step, mhz, rate) for cpu, points in [
+            (0, [(520, 1534), (668, 2366), (945, 2366), (1540, 3733), (520, 1534)]),
+            (4, [(520, 1534), (817, 2366), (1030, 3068), (1540, 3733), (520, 1534)])]
+            for step, (mhz, rate) in zip((0, 4, 7, 15, 31), points) if full or step != 4]
+        check('CCI bandwidth votes and DRAM release at idle', len(emi) == len(expected) and all(
+            (int(c), int(n)) == (cpu, step) and 0 <= mhz * 1000000 - int(hz) <= 1587 and
+            int(phy) == rate * 1000000
+            for (c, n, hz, phy), (cpu, step, mhz, rate) in zip(emi, expected)))
+    if require_dram or require_emi or 'CPH2201 DRAM floor' in log:
+        check('SPM firmware and DRAM boot rate',
+              found(r'SPM DRAM scaling enabled, level (?:0x1 PHY 3733|0x400 PHY 1534) '
+                    r'MT/s VCORE 725000 uV$'))
+        rates = [3733, 3068, 2366, 1866, 1534, 1866, 2366, 3068, 3733]
+        samples = re.findall(r'CPH2201 DRAM floor (\d+) PHY (\d+) memory OK$', log, re.MULTILINE)
+        check('DRAM floors, PHY readings and memory integrity',
+              [(int(req), int(phy)) for req, phy in samples] == [(r * 1000000,) * 2 for r in rates])
+        check('DRAM policy restore and transition errors', 'CPH2201 DRAM policy restored' in log and
+              not found(r'DRAM test failed|DDR gear .* failed|EMI bandwidth request failed'))
     if 'CPH2201 checking intermediate CPU rate' in log:
         for cpu, khz, rail, uv in [(0, 1343249, '6_vbuck3', 812500), (4, 547499, '6_vbuck1', 650000)]:
             check(f'CPU{cpu} intermediate operating point',
@@ -361,6 +417,16 @@ def check_boot(log, require_input, require_s2idle=False, require_arch=False, req
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
+    parser.add_argument('--require-haptics', action='store_true',
+                        help='require AW8697 registration, rumble submission and RAM playback')
+    parser.add_argument('--require-pmif', action='store_true',
+                        help='require PMIF, MT6315 CPU and GPU regulator readbacks')
+    parser.add_argument('--require-buses', action='store_true',
+                        help='require board I2C, wrapper clocks, both GCE mailboxes and SMI')
+    parser.add_argument('--require-emi', action='store_true',
+                        help='require full CPU-driven EMI sampling and all DRAM floors')
+    parser.add_argument('--require-dram', action='store_true',
+                        help='require all DRAM floors, PHY readings and memory checks')
     parser.add_argument('--require-cpu', action='store_true',
                         help='require both complete CPU sweeps, CCI, rail checks and pinned load')
     parser.add_argument('--require-input', action='store_true',
@@ -383,4 +449,6 @@ if __name__ == '__main__':
     raise SystemExit(not check_boot(args.log.read_text(), args.require_input, args.require_s2idle,
                                     args.require_arch, args.require_kms, args.require_audio,
                                     args.require_sensors, args.require_radios,
-                                    args.require_wifi_scan, args.require_cpu))
+                                    args.require_wifi_scan, args.require_cpu, args.require_dram,
+                                    args.require_emi, args.require_buses, args.require_pmif,
+                                    args.require_haptics))
