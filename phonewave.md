@@ -69,6 +69,47 @@ A working USB link alone does not provide internet. The release boot
 image contains no test SSH key. Keep the device connected to a trusted
 computer during maintenance.
 
+## Check the speaker and microphone
+
+The CPH2201 boot image carries a HiFi profile for the bottom speaker and
+the main microphone. At boot, `cph2201-audio.service` combines it with the
+installed ALSA configuration in `/run/cph2201-ucm2`. WirePlumber and PipeWire
+use that directory. The system package files stay unchanged.
+
+Run these commands in the phone terminal under your normal account.
+
+    systemctl is-active cph2201-audio.service
+    systemctl --user is-active wireplumber pipewire pipewire-pulse
+    wpctl status
+    pactl get-default-sink
+    pactl get-default-source
+    ALSA_CONFIG_UCM2=/run/cph2201-ucm2 alsaucm -c hw:mt6885mt6359 list _verbs
+
+Expect `HiFi`, a sink ending in `__Speaker__sink` and a source ending in
+`__Mic__source`. A lone Dummy Output indicates a missing route. Inspect
+`journalctl -b -u cph2201-audio.service` and
+`journalctl --user -b -u wireplumber` before changing mixer controls.
+
+For a signal test, copy [check-audio.py](reno5pro/check-audio.py) to the
+phone, close other audio apps and keep the bottom openings clear. Set
+speaker volume to 60–85% and unmute the mic. Hold the phone at arm’s
+length in a quiet room. Run the following in the script's directory.
+
+    python3 check-audio.py --play
+
+The check plays two brief tones, one on each stereo channel. It meters
+the physical microphone for four seconds in memory and prints only the
+level above background at each test frequency. Both should exceed 10 dB.
+This is a signal check. It does not measure loudness or voice quality.
+Restore your preferred volume afterward.
+
+On boot 130 both PCMs ran at 48 kHz. PipeWire also accepted 44.1 kHz
+stereo playback and 16 kHz mono capture simultaneously. Muting the input
+returned zero samples for four seconds. Both PCMs closed after idle.
+The amplifier returned to power-down after playback on boot 129.
+The speaker uses conservative fixed gain without factory tuning. Call
+audio and the earpiece have separate routing requirements.
+
 ## Check the cameras
 
 Open Camera to check the main, 0.6× and selfie views. Close the app before
