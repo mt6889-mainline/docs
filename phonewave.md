@@ -9,6 +9,11 @@ ramdisk, original DT table and device-specific EROFS filesystem. LK reads
 the v2 boot header. No separate init_boot partition exists. The phone
 mounts an ext4 root of about 220 GiB and EROFS at /usr/lib/modules.
 
+The local `out/boot-cph2201-6.img` release includes the bottom speaker,
+main microphone, corrected 60 and 90 Hz timings and Droidloom support.
+The first display configuration uses scale 2. Existing user settings can
+override the preferred 60 Hz mode.
+
 ## Rebuild and update boot
 
 Keep the phonewave, linux-7.4 and docs-mt6889 checkouts together. The
@@ -63,6 +68,19 @@ The original Mesa build lacks a G77 entry. The boot tail prepares two
 version-checked RAM copies for Denial. Use a G77-aware Mesa package set
 for future upgrades. The local mesa-denial recipe includes the source fix.
 A different package hash disables the compatibility step automatically.
+
+The kernel includes Rust Binder, private networking for the Android
+container and Panfrost timeline synchronization. The Droidloom bridge
+uses the host's G77 copies. The daemon mounts a separate hash-checked
+Android Gallium copy read-only in its own namespace. The installed
+libraries remain unchanged. To check startup under your normal account,
+run the following and open Android Settings.
+
+    systemctl is-active cph2201-droidloom-mesa.service
+    droidloomctl status
+
+On the test image Android reported ready and Settings responded after
+a Droidloom restart. This check covers startup and graphics only.
 
 The USB network gives the phone 10.77.71.2 and the computer 10.77.71.1.
 A working USB link alone does not provide internet. The release boot
