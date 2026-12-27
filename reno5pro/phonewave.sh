@@ -10,5 +10,5 @@ kernel_make reno5pro_defconfig
 for fragment in v2 radios phonewave; do
     kernel_make "reno5pro-$fragment.config"
 done
-kernel_make Image "mediatek/$RENO_DTB.dtb"
+kernel_make Image headers "mediatek/$RENO_DTB.dtb"
 exec "$ROOT/phonewave/devices/cph2201/boot/build-boot.sh" "$1" "$release/init_boot.img"
