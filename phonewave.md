@@ -9,7 +9,8 @@ ramdisk, original DT table and device-specific EROFS filesystem. LK reads
 the v2 boot header. No separate init_boot partition exists. The phone
 mounts an ext4 root of about 220 GiB and EROFS at /usr/lib/modules.
 
-The local `out/boot-cph2201-7.img` release includes the tuned bottom
+The local `out/boot-cph2201-8.img` release starts Denial locked and retries
+radio setup when the modem is still starting. It retains the tuned bottom
 speaker, main microphone, corrected 60 and 90 Hz timings and Droidloom support.
 The first display configuration uses scale 2. Existing user settings can
 override the preferred 60 Hz mode.
@@ -42,7 +43,7 @@ k6889v1_64_k419 and boot size 2000000 in hexadecimal. Then update boot.
 accounts, settings and files. The initial install procedure is in
 phonewave/devices/cph2201/README.md. To roll back a kernel update,
 flash a previously verified Phonewave boot image. The local
-`out/boot-cph2201-6.img` restores the earlier, quieter speaker profile.
+`out/boot-cph2201-7.img` predates the startup lock and radio retry fixes.
 Flashing the Android boot image alone cannot recover erased Android data.
 
 ## Check the running session
@@ -64,8 +65,10 @@ compositor should never run as root. A reset during first setup left a
 zero-length user.conf once. The device drop-in now skips startup if that
 file is empty. The Phonewave source also writes new account files
 atomically. The original release on disk predates that installer change.
-A completed account does not prove a lock PIN or encryption was set up.
-Verify both on the device before storing private data.
+On a configured phone, systemd starts `denial-session --start-locked`.
+Boot 139 showed the lock screen before the launcher. This uses the
+existing authentication settings. Verify the PIN and storage encryption
+separately before storing private data.
 
 The original Mesa build lacks a G77 entry. The boot tail prepares two
 version-checked RAM copies for Denial. Use a G77-aware Mesa package set
@@ -89,6 +92,26 @@ The USB network gives the phone 10.77.71.2 and the computer 10.77.71.1.
 A working USB link alone does not provide internet. The release boot
 image contains no test SSH key. Keep the device connected to a trusted
 computer during maintenance.
+
+## Check cellular registration
+
+The MD6297 can open its AT port before it accepts the command to power up
+the radio. On boot 136, the first command failed at 9.2 seconds. The
+retry succeeded at 10.7 seconds, the SIM became ready at 11.8 seconds
+and the phone registered on 4G by 17 seconds. The service now checks
+radio power before probing the SIM and keeps the five-second registration
+poll on schedule even when unrelated modem events arrive.
+
+Check registration without placing a call or starting a data connection.
+
+    systemctl is-active cph2201-modem dmail
+    busctl get-property org.dmail /org/dmail org.dmail.Modem1 RadioPowered
+    busctl get-property org.dmail /org/dmail org.dmail.Modem1 State
+    busctl get-property org.dmail /org/dmail org.dmail.Modem1 Technology
+    busctl get-property org.dmail /org/dmail org.dmail.Data1 Enabled
+
+Boots 138–140 reported `registered` and `4g` by 17 seconds with data off.
+Registration times depend on the network. These checks cover startup only.
 
 ## Check the speaker and microphone
 

@@ -11,7 +11,7 @@ userdata. The earlier timed test images use a RAM-only shell.
 ## Hardware at a glance
 
 These results combine the timed tests with the installed Denial session
-through boot 132. [See the test results](hardware.md)
+through boot 140. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
@@ -23,7 +23,7 @@ for measurements and limits.
 - Touchscreen, power and volume keys, screen sleep and wake
 - [60 and 90 Hz display](display-port.md), console, Linux logos and brightness control
 - Wi-Fi internet access and repository downloads under Denial
-- Persistent UFS root, Denial desktop and Mali-G77 Vulkan rendering
+- Persistent UFS root, Denial lock screen at boot and Mali-G77 Vulkan rendering
 - [Bottom speaker and main microphone](phonewave.md#check-the-speaker-and-microphone) with automatic speaker EQ and peak limiting
 - Accelerometer and gyroscope readings on demand
 - [All five camera sensors](camera.md) deliver previews at about 30 fps and full-mode JPEGs
@@ -34,7 +34,8 @@ for measurements and limits.
 | Component | What works | What remains |
 | --- | --- | --- |
 | Camera experience | Upright main, selfie and 0.6× views, main autofocus | Colour, noise, auxiliary app controls and 60 fps |
-| Cellular | SIM detection and network registration | Long-term signal stability, calls and mobile data |
+| Cellular | Automatic radio retry, SIM detection and 4G registration at boot | Long-term signal stability, calls and mobile data |
+| Startup stability | Recent boots completed normally | Two earlier boots stalled on a big CPU. The cause is unresolved. |
 | System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
 | Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |

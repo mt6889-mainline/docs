@@ -74,15 +74,18 @@ Android was restored and the boot partition hash matched after both runs.
 | UART and SPI | Untested | No external loopback or peripheral transfer test. |
 | Camera capture | Working | All five modules streamed at about 30 fps and produced complete JPEGs on boot 122. [Camera results](camera.md) include the active modes and limits. |
 | Camera quality | Partial | Main autofocus works. Main, selfie and ultrawide are upright. Colour calibration, noise and fringing remain open. |
-| Cellular modem | Partial | MD1 responds to AT commands and the installed SIM registered. Signal loss was reported over longer use. Calls and data were outside the registration test. |
+| Cellular modem | Partial | The SIM registered on 4G without a radio restart on boots 138–140. [Radio setup and polling](phonewave.md#check-cellular-registration) now recover from an early rejection. Long-term stability, calls and data remain unverified. |
 | Fingerprint | Deferred | No functional test on this kernel. |
 
 ## Interpreting power results
 
-The first start of test image 130 logged an RCU stall on CPU 5 before
-the audio test. USB pings continued while SSH stopped responding. A
-restart of the same image completed the audio tests without another
-stall. The cause is unresolved.
+Two early boots logged RCU stalls on the Cortex-A77 cluster. CPU 5
+stalled on image 130 and CPU 6 stopped answering diagnostic interrupts
+on image 136. USB pings still worked while SSH logins and the UI stopped
+responding. The modem continued reporting registration during the second
+stall. Boots 138–140 ran without another observed stall. The cause is
+unresolved. The separate CMDQ fix protects the display timeout reporting
+path when platform debug callbacks are missing.
 
 On boot 60, bit 19 in both SPM power status registers cleared after
 unused clock cleanup and returned when the codec tests started. MDP no
