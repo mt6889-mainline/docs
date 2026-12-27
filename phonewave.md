@@ -13,7 +13,8 @@ mounts an ext4 root of about 220 GiB and EROFS at /usr/lib/modules.
 
 Keep the phonewave, linux-7.4 and docs-mt6889 checkouts together. The
 host needs the [kernel build tools](build.md), erofs-utils, lz4, cpio,
-unpack_bootimg and avbtool. Retain the per-device firmware, calibration
+unpack_bootimg, avbtool, Cargo and a Rust aarch64-unknown-linux-gnu target.
+Retain the per-device firmware, calibration
 and original boot template. The image contains private radio data.
 
 From the project root, choose an unused image name. The wrapper builds
@@ -67,6 +68,14 @@ The USB network gives the phone 10.77.71.2 and the computer 10.77.71.1.
 A working USB link alone does not provide internet. The release boot
 image contains no test SSH key. Keep the device connected to a trusted
 computer during maintenance.
+
+## Check the cameras
+
+Open Camera to check the main, 0.6× and selfie views. Close the app before
+starting a command-line session. See the [five-camera guide](camera.md)
+for the matching Braun tools, the two auxiliary modules and the measured
+preview rates. A kernel update also updates Braun and its sensor profiles
+on this installation.
 
 ## Pacman download sandbox
 
