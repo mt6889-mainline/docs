@@ -115,11 +115,11 @@ int main(int argc, char **argv) {
     VK(vkAllocateCommandBuffers(dev, &ai, &cb));
 
     VkBuffer buf;
-    VkBufferCreateInfo bci = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-                              .size = 4096,
-                              .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                                       VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                                       VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT};
+    VkBufferCreateInfo bci = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = 4096,
+        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+                 VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT};
     VK(vkCreateBuffer(dev, &bci, NULL, &buf));
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(dev, buf, &req);
@@ -131,6 +131,12 @@ int main(int argc, char **argv) {
     memset(mapped, 0, 4096);
     VkDrawIndirectCommand draw = {.vertexCount = 3, .instanceCount = 1};
     memcpy((char *)mapped + 128, &draw, sizeof(draw));
+    VkDispatchIndirectCommand dispatch = {4, 2, 1};
+    VkDrawIndexedIndirectCommand indexed = {.indexCount = 3, .instanceCount = 1};
+    const uint16_t indices[] = {0, 1, 2};
+    memcpy((char *)mapped + 144, &dispatch, sizeof(dispatch));
+    memcpy((char *)mapped + 160, &indexed, sizeof(indexed));
+    memcpy((char *)mapped + 192, indices, sizeof(indices));
 
     const VkFormat fmt = VK_FORMAT_R8G8B8A8_UNORM;
     VkImageCreateInfo ici = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -224,6 +230,11 @@ int main(int argc, char **argv) {
     VkPipelineRenderingCreateInfo ri = {.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
                                         .colorAttachmentCount = 1,
                                         .pColorAttachmentFormats = &fmt};
+    VkDynamicState state = VK_DYNAMIC_STATE_SCISSOR;
+    VkPipelineDynamicStateCreateInfo dynamic = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+        .dynamicStateCount = 1,
+        .pDynamicStates = &state};
     VkGraphicsPipelineCreateInfo graphics = {.sType =
                                                  VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
                                              .pNext = &ri,
@@ -235,13 +246,16 @@ int main(int argc, char **argv) {
                                              .pRasterizationState = &rs,
                                              .pMultisampleState = &ms,
                                              .pColorBlendState = &blend,
+                                             .pDynamicState = &dynamic,
                                              .layout = layout};
     VK(vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &graphics, NULL, &gp));
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     VK(vkBeginCommandBuffer(cb, &bi));
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cp);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, 0, NULL);
-    vkCmdDispatch(cb, 16, 1, 1);
+    /* Disjoint halves of the result buffer exercise both workgroup paths. */
+    vkCmdDispatch(cb, 8, 1, 1);
+    vkCmdDispatchIndirect(cb, buf, 144);
     VkImageMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
                                     .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                                     .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
@@ -265,8 +279,20 @@ int main(int argc, char **argv) {
                               .pColorAttachments = &attachment};
     vkCmdBeginRendering(cb, &render);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, gp);
+    /* A successful later draw must not hide a missing earlier draw. */
+    VkRect2D strip = {{0, 0}, {4, 16}};
+    vkCmdSetScissor(cb, 0, 1, &strip);
     vkCmdDraw(cb, 3, 1, 0, 0);
+    strip.offset.x = 4;
+    vkCmdSetScissor(cb, 0, 1, &strip);
     vkCmdDrawIndirect(cb, buf, 128, 1, sizeof(draw));
+    vkCmdBindIndexBuffer(cb, buf, 192, VK_INDEX_TYPE_UINT16);
+    strip.offset.x = 8;
+    vkCmdSetScissor(cb, 0, 1, &strip);
+    vkCmdDrawIndexed(cb, 3, 1, 0, 0, 0);
+    strip.offset.x = 12;
+    vkCmdSetScissor(cb, 0, 1, &strip);
+    vkCmdDrawIndexedIndirect(cb, buf, 160, 1, sizeof(indexed));
     vkCmdEndRendering(cb);
     barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
@@ -317,7 +343,7 @@ int main(int argc, char **argv) {
     vkFreeMemory(dev, mem, NULL);
     vkDestroyDevice(dev, NULL);
     vkDestroyInstance(instance, NULL);
-    puts(offline ? "PanVK dispatch, direct and indirect draws and copy recorded (no submission)"
+    puts(offline ? "PanVK recorded both dispatches, four draw paths and a copy (no submission)"
                  : "PanVK compute and pixel readback passed");
     return 0;
 }

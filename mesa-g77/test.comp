@@ -2,5 +2,7 @@
 layout(local_size_x = 1) in;
 layout(set = 0, binding = 0, std430) buffer Result { uint word[]; } result;
 void main() {
-    result.word[gl_GlobalInvocationID.x] = 0x90800011u + gl_GlobalInvocationID.x;
+    uint i = gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * gl_NumWorkGroups.x;
+    if (gl_NumWorkGroups.y == 2) i += 8u;
+    result.word[i] = 0x90800011u + i;
 }
