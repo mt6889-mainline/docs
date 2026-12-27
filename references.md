@@ -92,7 +92,12 @@ against Android's per-bank tables before changing OPP voltages.
   identifies I²S3 and reset GPIO111. Revision 0x0c74 at 6-0034 identifies
   the TFA9874. The TFA987x driver in linux-perpetua supplied the I²S
   sequence. OPPO's tfa9874_tfafieldnames.h places TDMSPKG at register
-  0x61, bits 9 through 6. The component uses fixed attenuation.
+  0x61, bits 9 through 6. The handset's `/odm/firmware/tfa98xx.cnt`
+  selects code 5 with boost enabled. Linux uses code 6 without boost.
+  On boot 131 the mic measured a 9.9 dB increase at 1480 Hz over code 15
+  at the same input level. The EQ adapts the high-pass and midrange cuts
+  from `/odm/etc/audio/smartpa_param/tfa98xx_music.bin`. The boot image
+  includes neither factory audio file.
 * The OPPO device tree has a VCU at 0x16000000. Xaga a8dedf1aa3c0,
   95a3b8401641 and 053c447ca4eb target VCP and MML. Establish the VCU
   interface, IOMMU port mappings, SMI votes and DMA ownership before

@@ -128,8 +128,10 @@ See [display details](display-port.md) for registers and mode checks.
   the TFA9874 on I²S3 and UL1 to the MT6359 over MTKAIF. The amplifier at
   I²C6 address 0x34 uses GPIO111 for reset and GPIO32, 33 and 35 for bit
   clock, frame sync and audio data. `sound/soc/codecs/tfa9874.c` selects
-  the first 16-bit slot. The [HiFi profile](phonewave.md#check-the-speaker-and-microphone)
-  mixes stereo to mono in PipeWire and captures AIN0 with 12 dB preamp gain.
+  the first 16-bit slot and sets TDMSPKG to 6 with boost off. The
+  [HiFi profile](phonewave.md#check-the-speaker-and-microphone) mixes stereo
+  to mono and captures AIN0 with 12 dB preamp gain. WirePlumber attaches
+  the EQ and LV2 limiter to the speaker output in PipeWire.
 - **Input** — `drivers/input/touchscreen/s6sy792.c` handles touch. Volume
   keys deliver input events. `drivers/input/misc/aw8697.c` contains the
   haptic driver. It verifies the waveform in RAM on I²C9 before registering force feedback.

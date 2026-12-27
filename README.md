@@ -11,7 +11,7 @@ userdata. The earlier timed test images use a RAM-only shell.
 ## Hardware at a glance
 
 These results combine the timed tests with the installed Denial session
-through boot 130. [See the test results](hardware.md)
+through boot 132. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
@@ -24,7 +24,7 @@ for measurements and limits.
 - [60 and 90 Hz display](display-port.md), console, Linux logos and brightness control
 - Wi-Fi internet access and repository downloads under Denial
 - Persistent UFS root, Denial desktop and Mali-G77 Vulkan rendering
-- [Bottom speaker and main microphone](phonewave.md#check-the-speaker-and-microphone) through PipeWire
+- [Bottom speaker and main microphone](phonewave.md#check-the-speaker-and-microphone) with automatic speaker EQ and peak limiting
 - Accelerometer and gyroscope readings on demand
 - [All five camera sensors](camera.md) deliver previews at about 30 fps and full-mode JPEGs
 - Hardware JPEG encoding and decoding, plus video engine power cycling

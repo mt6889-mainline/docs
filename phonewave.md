@@ -9,8 +9,8 @@ ramdisk, original DT table and device-specific EROFS filesystem. LK reads
 the v2 boot header. No separate init_boot partition exists. The phone
 mounts an ext4 root of about 220 GiB and EROFS at /usr/lib/modules.
 
-The local `out/boot-cph2201-6.img` release includes the bottom speaker,
-main microphone, corrected 60 and 90 Hz timings and Droidloom support.
+The local `out/boot-cph2201-7.img` release includes the tuned bottom
+speaker, main microphone, corrected 60 and 90 Hz timings and Droidloom support.
 The first display configuration uses scale 2. Existing user settings can
 override the preferred 60 Hz mode.
 
@@ -19,8 +19,10 @@ override the preferred 60 Hz mode.
 Keep the phonewave, linux-7.4 and docs-mt6889 checkouts together. The
 host needs the [kernel build tools](build.md), erofs-utils, lz4, cpio,
 unpack_bootimg, avbtool, Cargo and a Rust aarch64-unknown-linux-gnu target.
-Retain the per-device firmware, calibration
-and original boot template. The image contains private radio data.
+Install the Arch `lv2` package on the build host for `lv2/core/lv2.h`.
+The packer builds the speaker plugin against the ARM64 sysroot.
+Retain the per-device firmware, calibration and original boot template.
+The image contains private radio data.
 
 From the project root, choose an unused image name. The wrapper builds
 in .work/denial/kernel-build, separate from the timed console images.
@@ -39,8 +41,9 @@ k6889v1_64_k419 and boot size 2000000 in hexadecimal. Then update boot.
 **Never repeat the userdata install for a kernel update.** It erases
 accounts, settings and files. The initial install procedure is in
 phonewave/devices/cph2201/README.md. To roll back a kernel update,
-flash a previously verified Phonewave boot image. Restoring only the
-Android boot image cannot restore an erased Android data partition.
+flash a previously verified Phonewave boot image. The local
+`out/boot-cph2201-6.img` restores the earlier, quieter speaker profile.
+Flashing the Android boot image alone cannot recover erased Android data.
 
 ## Check the running session
 
@@ -94,6 +97,14 @@ the main microphone. At boot, `cph2201-audio.service` combines it with the
 installed ALSA configuration in `/run/cph2201-ucm2`. WirePlumber and PipeWire
 use that directory. The system package files stay unchanged.
 
+WirePlumber applies the music profile only to the built-in HiFi speaker.
+It filters bass below 180 Hz and reduces two upper-midrange peaks at
+4050 Hz and 4720 Hz. PipeWire then adds up to 1.5 dB on quieter passages
+and limits sample peaks to 94% of full scale. The limiter holds a gain
+reduction for 10 ms and has a 100 ms release time constant. The amp runs
+without boost. This setup lacks the factory DSP's thermal and excursion
+feedback. Direct ALSA playback bypasses the software filters.
+
 Run these commands in the phone terminal under your normal account.
 
     systemctl is-active cph2201-audio.service
@@ -108,6 +119,17 @@ Expect `HiFi`, a sink ending in `__Speaker__sink` and a source ending in
 `journalctl -b -u cph2201-audio.service` and
 `journalctl --user -b -u wireplumber` before changing mixer controls.
 
+During playback, confirm that PipeWire has loaded the limiter from the
+running kernel's boot image. Run this as the desktop user.
+
+    pid=$(systemctl --user show -p MainPID --value pipewire.service)
+    grep -F "/usr/lib/modules/$(uname -r)/lv2/cph2201.lv2/speaker.so" "/proc/$pid/maps"
+
+If the plugin is missing, check `journalctl --user -b -u pipewire` for
+filter errors. The ALSA adapter on this image accepts at most 511 bytes
+per serialized graph. A longer graph can leave the speaker playing
+without the EQ or limiter.
+
 For a signal test, copy [check-audio.py](reno5pro/check-audio.py) to the
 phone, close other audio apps and keep the bottom openings clear. Set
 speaker volume to 60–85% and unmute the mic. Hold the phone at arm’s
@@ -121,11 +143,12 @@ level above background at each test frequency. Both should exceed 10 dB.
 This is a signal check. It does not measure loudness or voice quality.
 Restore your preferred volume afterward.
 
-On boot 130 both PCMs ran at 48 kHz. PipeWire also accepted 44.1 kHz
-stereo playback and 16 kHz mono capture simultaneously. Muting the input
-returned zero samples for four seconds. Both PCMs closed after idle.
-The amplifier returned to power-down after playback on boot 129.
-The speaker uses conservative fixed gain without factory tuning. Call
+On boot 132 the profile loaded automatically after reboot. At 72% media
+volume the mic measured the 988 Hz and 1480 Hz tones at 27.0 and 32.6 dB
+above background in their respective bins. PipeWire accepted 44.1 kHz
+stereo playback and 16 kHz mono capture together. Both hardware streams
+ran at 48 kHz and closed after idle. Boot 130 also verified input mute.
+The amplifier returned to power-down after playback on boot 129. Call
 audio and the earpiece have separate routing requirements.
 
 ## Check the cameras
