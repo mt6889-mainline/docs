@@ -8,13 +8,15 @@ family, and the board configuration assumes the CPH2201 memory map.
 ## Hardware at a glance
 
 These results cover short tests on the CPH2201 with the Arch Linux ARM
-initramfs through boot 90. [See the test results](hardware.md)
+initramfs through boot 94. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
 
 - LK boot, all eight CPU cores, 12 GiB RAM, chip identification and USB Bash
 - CPU idle, voltage and frequency scaling on both clusters, and CCI scaling
+- MT6315 processor and GPU voltage control over SPMI
+- DRAM scaling from 1534 to 3733 MT/s with CPU demand
 - Touchscreen and volume keys
 - Accelerometer and gyroscope readings on demand
 - Hardware JPEG encoding and decoding, plus video engine power cycling
@@ -25,7 +27,7 @@ for measurements and limits.
 | --- | --- | --- |
 | Display | 60 Hz console, Linux logos, brightness and resume | Verify 90 Hz |
 | GPU | Panfrost jobs, clock changes and voltage scaling | Test Mesa rendering |
-| System power | RTC wake from suspend-to-idle | Dynamic DRAM scaling and deep sleep |
+| System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
 | Wi-Fi | Passive scans on 2.4 and 5 GHz, power-save toggle | Connect, obtain an IP address and transfer data |
 | Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
@@ -33,12 +35,13 @@ for measurements and limits.
 | USB | Serial console and read-only file transfer | Writable transfers and OTG host mode |
 | UFS | Linux detects the 256 GB storage device | Mount a filesystem and verify writes |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
-| GPIO, pin control and I²C | Touch, volume keys and battery gauge | Check remaining pins and buses |
+| GPIO, pin control and I²C | Nine AP adapters, touch, volume keys, gauge and actuator transfers | Exercise remaining peripherals |
+| Clocks, SMI and CMDQ | Both mailboxes bind. Video clocks and arbiters cycle on demand. | Verify multimedia command execution under sustained load |
 
 ### 🔴 Not working
 
+- **Vibration** produced no felt pulse on boot 94 despite the AW8697 playback response.
 - **H.264 encoding and decoding** both fail when opening a session.
-- **Vibration** is disabled because the AW8697 controller timed out during detection.
 
 **Untested or unconfirmed** features include the power key, torch, notification
 LED, proximity sensor, barometer, GPS, UART, SPI, camera, modem and fingerprint

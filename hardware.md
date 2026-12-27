@@ -30,6 +30,17 @@ Boot 68 supplied useful individual measurements, but its saved log lacks
 the initial boot marker and contains radio errors. Treat its observations
 as component evidence only. Boots 85 and 86 provide later radio results.
 
+Boot 91 exercised the five DRAM rates. Boot 92 verified CPU-driven EMI
+votes but lost the compass and light sensor when AP I²C1 claimed the SCP
+pins. The AW8697 also timed out. Boot 93 preserved the SCP pins, applied
+the board pull-ups and initialized the shared controller timing. Both
+sensors returned two samples and the AW8697 verified its waveform. The
+[combined checks](validation.md#verify-pmif-dram-and-board-buses) include
+PMIF, EMI, SMI, clocks, I²C and haptic controller readback. Boot 94 passed
+118 automated checks, including a touch event. The two sleep and two volume
+key checks were skipped. The person holding the phone felt no vibration.
+Android was restored and the boot partition hash matched after both runs.
+
 ## Component results
 
 | Component | Status | Evidence and limits |
@@ -37,21 +48,23 @@ as component evidence only. Boots 85 and 86 provide later radio results.
 | Boot, memory and chip ID | Works | LK starts Linux. All eight CPUs come online. Linux sees 12 GiB of RAM and detects the MT6885 family. Bash, uname and dmesg run from the initramfs. |
 | CPU | Works | All eight cores entered PSCI idle. The four A55s scaled from 500 to 2000 MHz and the four A77s from 730 to 2600 MHz. Both reached their maximums under schedutil with one worker pinned to each core. |
 | CPU interconnect (CCI) | Works | The CCI tracked both cluster votes across 520 to 1540 MHz. All 64 samples per boot matched the expected clocks and four supply selectors. |
+| PMIF and MT6315 | Works in timed tests | SPMI channel 2 controls the CPU and CCI on USID 6 and the GPU on USID 7. All CPU selector checks passed. GPU settings changed from 625 to 750 mV and back. |
+| DRAM and EMI | Works in timed tests | The PHY tracked all five requested rates in nine steps, each with a 16 MiB memory check. Raising either CPU cluster drove DRAM from 1534 to 3733 MT/s and back. VCORE remains at the 725 mV boot setting. |
 | Suspend | Partial | Device suspend and an RTC wake from suspend-to-idle after 4091 ms on IRQ 236 passed on boot 61. Deep sleep is unverified on this branch. |
 | Display | Partial | Downstream DRM v2 drives the 1080 × 2400 console and Linux logos. The ANA6705 panel measured about 60 Hz across resume. Brightness read back as 400 and 640 on boot 61. The console stayed visible on boot 90. All three refresh checks measured about 60 Hz and brightness stayed at 1023 across the video power tests. No 90 Hz result yet. |
 | Touch and volume keys | Works | Samsung S6SY792 touch and both volume keys delivered events on boot 28. The separate PMIC power key registers and still needs a press test. |
 | GPU | Partial | Panfrost G77 completed WRITE_VALUE jobs across runtime suspend. The clock and voltage changed between 350 MHz at 625 mV and 836 MHz at 750 mV. Mesa rendering remains untested. |
 | MDP and video power | Works in timed tests | MDP shuts off at idle and wakes on demand. Both decoder and both encoder clock controllers and all four video SMI larbs passed three runtime PM cycles each on boots 61, 62 and 68. The MDP protection timeouts did not recur. |
-| Clocks and interconnect | Partial | MM and MDP gates, display CMDQ, SMI, DVFSRC and EMI interconnect drivers bind. Dynamic DRAM scaling remains unverified. |
+| Clocks and interconnect | Partial | Both GCE mailboxes, two SMI commons and six local arbiters bind. The four codec clocks and four codec arbiters each completed three runtime PM cycles. GCE-M command execution and sustained bandwidth remain unverified. |
 | Hardware JPEG | Works in timed tests | On boot 77 the V4L2 encoder and decoder completed two 128 × 128 round trips with opposite luma patterns. |
 | H.264 video | Failing | On boot 77 the VCU passed DMA checks and reported H.264 in both format tables. Both session opens failed with -EIO before a frame could be submitted. |
 | UFS | Partial | Three logical units enumerated, including the 256 GB user unit. No filesystem mount or write test. |
 | USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. Host mode and writable transfers remain unverified. |
-| Pinctrl, GPIO and I²C | Partial | Active board devices include the touchscreen, volume keys and battery gauge. Other pins and buses are untested. |
+| Pinctrl, GPIO and I²C | Partial | Nine AP adapters and all four wrapper clock controllers bind. The touchscreen, battery gauge and AW8697 communicate. AP I²C1 stays off for the sensor hub. I²C10–13 have no confirmed board wiring. |
 | Battery and thermals | Partial | Gauge current, voltage, temperature, MP2650 status and limits, LVTS readings and cooling maps are present. Sustained load and charge control need validation. |
 | Audio | Partial | MT6885 and MT6359 register playback and capture. The 48 kHz capture pointer advanced 3104 frames on boot 68 and VAUD18 switched on and off. Microphone signal, headset routing and speaker output remain unverified. |
 | Torch and notification light | Unverified | Two MT6360 flash channels registered at brightness zero. Neither has a confirmed light output. A physical notification LED is unconfirmed. |
-| Vibration | Failing | The AW8697 ID read timed out. I²C9 is disabled until the actuator responds. |
+| Vibration | Failing | On I²C9 the AW8697 identified itself, verified RAM contents and returned state 0x7 for an 80 ms request. No pulse was felt on boot 94. |
 | Wi-Fi | Partial | Gen4m brings up wlan0 without a firmware reset. Boot 85 completed 38 channels per scan. Boot 86 received beacons in both bands on all three scans. Association, DHCP and data transfer remain untested. |
 | Radio power management | Partial | On boots 85 and 86, the test changed and restored the nl80211 power-save setting on each interface cycle. No AHB RX sleep protection errors appeared. Connected suspend and actual power draw remain untested. |
 | Bluetooth | Partial | On boot 86 hci0 returned its version, verified its factory address and reported LE features after an idle interval during a Wi-Fi scan. Pairing, data transfer and Bluetooth audio remain untested. |
@@ -74,7 +87,7 @@ warning. The CPU tests used MT6885T sign-off voltages from 650 to 1000 mV.
 SRAM stayed 100 to 200 mV above the corresponding processor supply at the
 sampled points. These are regulator settings. Per-die EEM optimization,
 sustained thermal behavior and battery life remain untested. Deep sleep,
-dynamic DRAM scaling and charger control remain incomplete. The gauge
+lower VCORE operation and charger control remain incomplete. The gauge
 and USB voltage readings alone cannot establish charging. Use short,
 attended tests until the thermal and charging paths have been validated.
 
