@@ -18,4 +18,14 @@ elif [[ ${RENO_DISPLAY:-lk} == radios ]]; then
 else
     export RENO_BUILD="$ROOT/.work/kernel" RENO_DTB=mt6885-oppo-reno5pro
 fi
-kernel_make() { make -C "$ROOT/linux-7.4" O="$RENO_BUILD" -j"${JOBS:-8}" "$@"; }
+kernel_make() (
+    if [[ ${RENO_DISPLAY:-lk} == phonewave ]]; then
+        # Use a compiler with matching rust-src for the in-tree Binder driver.
+        # Leave the toolchain used to cross-build Phonewave services alone.
+        if compiler=$(rustup which --toolchain "${RENO_RUST_TOOLCHAIN:-1.99.1}" rustc 2>/dev/null); then
+            export PATH="${compiler%/*}:$PATH"
+        fi
+        export LIBCLANG_PATH="${LIBCLANG_PATH:-$ROOT/clang/lib}"
+    fi
+    make -C "$ROOT/linux-7.4" O="$RENO_BUILD" -j"${JOBS:-8}" "$@"
+)
