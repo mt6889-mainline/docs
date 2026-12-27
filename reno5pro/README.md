@@ -34,7 +34,9 @@ Only `test.sh` and `restore.sh` write the handset boot partition.
 
 ## On the phone
 
-On installed Phonewave, run [check-audio.py](check-audio.py) with
+On installed Phonewave, [check-cpu.py](check-cpu.py) records
+[CPU startup activity](../validation.md#watch-cpu-activity-on-phonewave)
+under the normal account. Run [check-audio.py](check-audio.py) with
 `--play` to [measure the speaker and main mic](../phonewave.md#check-the-speaker-and-microphone).
 The tools below run in the earlier test ramdisk.
 

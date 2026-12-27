@@ -195,6 +195,37 @@ python3 "$T/check-boot.py" --require-arch --require-kms --require-cpu \
     --require-s2idle --require-audio --require-sensors out/boot-89.log
 ```
 
+### Watch CPU activity on Phonewave
+
+Run [check-cpu.py](reno5pro/check-cpu.py) from a phone terminal under the
+normal account. The default 75-second run reads sysfs and procfs four
+times a second. It leaves governors, thermal limits and power settings
+alone. A terminal opened after login can miss the startup failure. For
+startup testing, start the command as soon as an authorized diagnostic
+connection is available and save stdout on the host.
+
+    python3 check-cpu.py --seconds 75
+
+Each sample includes uptime, current frequencies, transition counters,
+the hottest named CPU sensor on each cluster in millidegrees Celsius,
+RCU stall and kernel oops counts, frequency limits and the eight timer
+interrupt counters. The last columns follow Linux CPU numbering.
+An idle CPU can stop ticking. A flat timer counter alone cannot establish
+a stall. If a kernel fault counter is nonzero the program reports it and
+exits unsuccessfully. A zero count only covers the observed boot so far.
+
+After a restart, inspect the previous kernel journal locally. If the
+device has restarted more than once, select the affected boot from
+`journalctl --list-boots`. Avoid sharing the full journal publicly.
+
+    sudo journalctl -b -1 -k -o short-monotonic --no-pager |
+        grep -E 'rcu:|Sending NMI|responded to the NMI|NMI backtrace|watchdog:|Oops:'
+
+Compare the kernel's own timestamps with the monitor. RCU normally
+waits 21 seconds before reporting, and a backtrace request can hold up
+journal delivery for another ten seconds. The first message timestamp
+is later than the start of the fault.
+
 ### Reproduce the radio result
 
 On this workspace, the following command rechecks the saved boot 86 log.
