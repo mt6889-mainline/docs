@@ -9,6 +9,9 @@ export ARCH=arm64 LLVM="$ROOT/clang/bin/" CROSS_COMPILE=aarch64-linux-gnu-
 export KBUILD_BUILD_USER=reno KBUILD_BUILD_HOST=mainline
 if [[ ${RENO_DISPLAY:-lk} == phonewave ]]; then
     export RENO_BUILD="$ROOT/.work/denial/kernel-build" RENO_DTB=mt6885-oppo-reno5pro-radios
+    if [[ ${RENO_VIDEO:-0} == 1 ]]; then
+        export RENO_DTB=mt6885-oppo-reno5pro-multimedia
+    fi
 elif [[ ${RENO_DISPLAY:-lk} == v2 ]]; then
     export RENO_BUILD="$ROOT/.work/vendor" RENO_DTB=mt6885-oppo-reno5pro-v2
 elif [[ ${RENO_DISPLAY:-lk} == video ]]; then

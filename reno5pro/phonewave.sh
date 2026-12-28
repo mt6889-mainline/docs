@@ -10,5 +10,12 @@ kernel_make reno5pro_defconfig
 for fragment in v2 radios phonewave; do
     kernel_make "reno5pro-$fragment.config"
 done
+if [[ ${RENO_VIDEO:-0} == 1 ]]; then
+    kernel_make reno5pro-video.config
+    for opt in COMPAT VIDEO_MEDIATEK_JPEG VIDEO_MEDIATEK_VCU VIDEO_MEDIATEK_VCU_DMA \
+               VIDEO_MEDIATEK_VCU_GCE VIDEO_MEDIATEK_VCU_TEST MTK_COMBO; do
+        grep -qx "CONFIG_$opt=y" "$RENO_BUILD/.config"
+    done
+fi
 kernel_make Image headers "mediatek/$RENO_DTB.dtb"
 exec "$ROOT/phonewave/devices/cph2201/boot/build-boot.sh" "$1" "$release/init_boot.img"

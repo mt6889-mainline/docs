@@ -97,8 +97,12 @@ Investigate a mismatch after an Android update before any further flashing.
 | `shell` | `.work/kernel` | Same handset tools, interactive session | Bash exit |
 
 All seven targets start via LK. The radio and video targets extend v2
-independently. There is no combined radio and video target or untimed v2
-shell. Both shell variants use the fixed-mode display driver.
+independently. Both shell variants use the fixed-mode display driver.
+
+For a Phonewave build with both radios and video diagnostics, prefix the
+usual `phonewave.sh` invocation with `RENO_VIDEO=1`. This adds the codec
+nodes and kernel tests. The private ARM32 service must be staged separately
+for the session tests. The regular release build omits these diagnostics.
 
 ## Collect profile-specific inputs
 

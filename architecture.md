@@ -46,11 +46,12 @@ The board sources live in `arch/arm64/boot/dts/mediatek/`.
 | Base + `reno5pro-v2.config` | `mt6885-oppo-reno5pro-v2.dts` | Extends the base with the dual-pipe display, panel and extended command queue. Enables the NanoHub driver. |
 | v2 + `reno5pro-video.config` | `mt6885-oppo-reno5pro-video.dts` | Adds JPEG devices and includes `mt6885-vcodec.dtsi`. Enables ARM32 support for the video service. |
 | v2 + `reno5pro-radios.config` | `mt6885-oppo-reno5pro-radios.dts` | Adds connectivity, Bluetooth transport and WLAN resources. |
+| Phonewave + `reno5pro-video.config` | `mt6885-oppo-reno5pro-multimedia.dts` | Adds the same JPEG and codec nodes to the radio tree. |
 
-The selector checks `CONFIG_MTK_COMBO` first, then the combination of
-`CONFIG_DRM_MEDIATEK_V2` and `CONFIG_VIDEO_MEDIATEK_JPEG`, then v2 alone.
-Enabling both optional fragments would select the radio tree and omit the
-video nodes. A combined profile needs its own board integration and tests.
+The LK handoff selects the combined tree when both `CONFIG_MTK_COMBO` and
+`CONFIG_VIDEO_MEDIATEK_JPEG` are built in. The normal Phonewave build keeps
+the radio tree. The video fragment enables DMA and scratch page tests and
+inspects command lists without submitting them to the hardware.
 
 ## Firmware handoff
 
