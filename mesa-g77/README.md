@@ -3,7 +3,7 @@
 This Arch Linux ARM package is named `mesa-G77`. It bundles Panfrost for OpenGL and
 PanVK for Vulkan, plus the EGL, GBM and Vulkan loader files they use. The
 package targets the CPH2201 with the kernel's DRM Panfrost driver. Droidloom's
-Android graphics libraries are separate.
+[Android graphics libraries](android/README.md) are separate.
 
 ## Tested on the phone
 
