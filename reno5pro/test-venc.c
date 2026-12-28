@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Write a stream of alternating NV12 test patterns as Annex B H.264. */
+/* Write a stream of alternating NV12 test patterns as Annex B H.264 or HEVC. */
 #include <nolibc.h>
 #include <linux/videodev2.h>
 #include <poll.h>
@@ -133,15 +133,22 @@ int main(int argc, char **argv)
 {
 	struct queue src = {}, dst = {};
 	struct v4l2_event_subscription sub = { .type = V4L2_EVENT_EOS };
-	int frames = argc == 2 ? atoi(argv[1]) : 2;
+	int frames = argc >= 2 ? atoi(argv[1]) : 2;
+	int hevc = argc == 3 && !strcmp(argv[2], "hevc");
+	unsigned int codec = hevc ? V4L2_PIX_FMT_HEVC : V4L2_PIX_FMT_H264;
+	struct v4l2_format fmt = { .type = CAPTURE };
 	struct winsize ws;
 	int fd;
 
-	if (argc > 2 || frames < 1 || frames > 300 || !ioctl(1, TIOCGWINSZ, &ws))
-		fail("usage: test-venc [1..300] >file.264", EINVAL);
+	if (argc > 3 || (argc == 3 && !hevc && strcmp(argv[2], "h264")) ||
+	    frames < 1 || frames > 300 || !ioctl(1, TIOCGWINSZ, &ws))
+		fail("usage: test-venc [1..300 [h264|hevc]] >stream", EINVAL);
 	fd = open_encoder();
-	setup(fd, &dst, CAPTURE, V4L2_PIX_FMT_H264);
+	setup(fd, &dst, CAPTURE, codec);
 	setup(fd, &src, OUTPUT, V4L2_PIX_FMT_NV12);
+	command(fd, VIDIOC_G_FMT, &fmt, "capture G_FMT");
+	if (fmt.fmt.pix_mp.pixelformat != codec)
+		fail("capture format changed", EPROTO);
 	invalid_buffers(fd, &src);
 	command(fd, VIDIOC_SUBSCRIBE_EVENT, &sub, "subscribe EOS");
 	for (int i = 0; i < frames; i++) {
@@ -161,8 +168,9 @@ int main(int argc, char **argv)
 		dequeue(fd, &dst, POLLIN, i);
 		dequeue(fd, &src, POLLOUT, i);
 		unsigned int n = dst.plane.bytesused;
-		if (n < 35 || n > dst.plane.length || dst.buf.timestamp.tv_sec != i + 1 ||
-		    !(dst.buf.flags & V4L2_BUF_FLAG_KEYFRAME) || memcmp(dst.map, "\0\0\0\1\x67", 5))
+		if (n < (hevc ? 85 : 35) || n > dst.plane.length || dst.buf.timestamp.tv_sec != i + 1 ||
+		    !(dst.buf.flags & V4L2_BUF_FLAG_KEYFRAME) || memcmp(dst.map, "\0\0\0\1", 4) ||
+		    dst.map[4] != (hevc ? 0x40 : 0x67))
 			fail("bitstream", EPROTO);
 		for (unsigned int pos = 0; pos < n;) {
 			ssize_t len = write(1, dst.map + pos, n - pos);

@@ -15,10 +15,10 @@ def run(*args):
     return subprocess.run(args, check=True, stdout=subprocess.PIPE).stdout
 
 
-def verify(path, count):
+def verify(path, count, codec):
     if not 1 <= count <= 300 or not 0 < path.stat().st_size <= (65536 + 128) * count:
         raise ValueError('invalid frame count or stream size')
-    probe = json.loads(run('ffprobe', '-v', 'error', '-f', 'h264', '-show_entries',
+    probe = json.loads(run('ffprobe', '-v', 'error', '-f', codec, '-show_entries',
                            'frame=width,height,pix_fmt,key_frame,pict_type',
                            '-of', 'json', str(path)))
     frames = probe.get('frames', [])
@@ -29,7 +29,7 @@ def verify(path, count):
                 frame['pict_type']) != (WIDTH, HEIGHT, 'yuv420p', 1, 'I'):
             raise ValueError(f'frame {i} has unexpected properties {frame}')
     pixels = run('ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-err_detect', 'explode',
-                 '-hwaccel', 'none', '-c:v', 'h264', '-f', 'h264', '-i', str(path),
+                 '-hwaccel', 'none', '-c:v', codec, '-f', codec, '-i', str(path),
                  '-fps_mode', 'passthrough', '-pix_fmt', 'yuv420p', '-f', 'rawvideo', '-')
     if len(pixels) != FRAME * count:
         raise ValueError(f'decoded {len(pixels)} bytes, expected {FRAME * count}')
@@ -44,15 +44,16 @@ def verify(path, count):
             if error > 8:
                 raise ValueError(f'frame {i} {name} mean absolute error {error:.2f} exceeds 8')
             worst = max(worst, error)
-    print(f'{count} H.264 IDRs, {WIDTH}x{HEIGHT}, worst plane/half mean absolute error {worst:.2f}')
+    print(f'{count} {codec.upper()} keyframes, {WIDTH}x{HEIGHT}, worst plane/half mean absolute error {worst:.2f}')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stream', type=Path)
     parser.add_argument('frames', type=int, nargs='?', default=2)
+    parser.add_argument('--codec', choices=('h264', 'hevc'), default='h264')
     args = parser.parse_args()
     try:
-        verify(args.stream.resolve(), args.frames)
+        verify(args.stream.resolve(), args.frames, args.codec)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         raise SystemExit(f'encoder output check failed: {error}') from error

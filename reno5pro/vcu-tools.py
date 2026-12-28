@@ -65,20 +65,26 @@ def collect():
 
 
 def install_venc_rc(library, root):
-    """Stage only the rate-control image observed in the CPH2201 H.264 job."""
-    digest = '4366f24e0f4645b74a9e2b32cf8a3514dd8f732ec55911477e00aa9eee6231b6'
-    # Multiple generations of RCPU code live in the same library.
-    header = bytes.fromhex('00000000 04010000 25101920 16361300')
-    start = library.find(header)
-    if start < 0 or library.find(header, start + 1) >= 0:
-        raise SystemExit('Missing or ambiguous MT6885 H.264 rate-control image')
-    image = library[start:start + 0x8040]
-    if hashlib.sha256(image).hexdigest() != digest:
-        raise SystemExit('Unexpected MT6885 H.264 rate-control firmware')
-    target = root / 'usr/lib/firmware/mediatek/mt6885/venc-h264-rc.bin'
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(image)
-    target.chmod(0o600)
+    """Stage the two rate-control images observed in the CPH2201 encoder jobs."""
+    profiles = {
+        'h264': ('00000000 04010000 25101920 16361300',
+                 '4366f24e0f4645b74a9e2b32cf8a3514dd8f732ec55911477e00aa9eee6231b6'),
+        'hevc': ('00000000 fa000000 25101920 32261000',
+                 'c24b6c1086eba79b4aa175c386c3afe230c42fd4f9af81d5b9e8ed96126bfee5'),
+    }
+    for codec, (prefix, digest) in profiles.items():
+        # Multiple generations of RCPU code live in the same library.
+        header = bytes.fromhex(prefix)
+        start = library.find(header)
+        if start < 0 or library.find(header, start + 1) >= 0:
+            raise SystemExit(f'Missing or ambiguous MT6885 {codec} rate-control image')
+        image = library[start:start + 0x8040]
+        if hashlib.sha256(image).hexdigest() != digest:
+            raise SystemExit(f'Unexpected MT6885 {codec} rate-control firmware')
+        target = root / f'usr/lib/firmware/mediatek/mt6885/venc-{codec}-rc.bin'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(image)
+        target.chmod(0o600)
 
 
 def install(root):
