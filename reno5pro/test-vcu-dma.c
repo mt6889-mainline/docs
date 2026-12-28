@@ -18,11 +18,39 @@ static void *map(int fd, size_t size, uint64_t offset)
 	return mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, offset);
 }
 
+static void test_decoder_commands(int fd)
+{
+	/* Relative offsets from the CPH2201 service. Opcode zero is READ. */
+	static const uint32_t registers[] = {
+		0x4054, 0x10084, 0x11b98, 0x12084, 0x13210, 0x15084, 0x155a8,
+		0x16040, 0x200c0, 0x21024, 0x22084, 0x23220, 0x24040, 0x25004,
+	};
+	static const uint32_t excluded[] = {
+		0xd000, 0xf018, 0x12085, 0x14000, 0x17000, 0x29000, 0x2e00c, 0x2f018,
+	};
+	static struct mtk_vcu_gce_cmds cmds;
+	struct mtk_vcu_gce_submit req = { .commands = (uintptr_t)&cmds };
+
+	cmds.count = MTK_VCU_GCE_MAX_CMDS + 1;
+	if (!ioctl(fd, MTK_VCU_GCE_FLUSH, &req) || errno != EINVAL)
+		fail("GCE command count");
+	cmds.count = sizeof(registers) / sizeof(registers[0]);
+	for (unsigned int i = 0; i < cmds.count; i++)
+		cmds.addr[i] = 0x16000000 + registers[i];
+	/* The inspector recognises this list but never executes it. */
+	if (!ioctl(fd, MTK_VCU_GCE_FLUSH, &req) || errno != EOPNOTSUPP)
+		fail("GCE decoder inspection");
+	cmds.count = 1;
+	for (unsigned int i = 0; i < sizeof(excluded) / sizeof(excluded[0]); i++) {
+		cmds.addr[0] = 0x16000000 + excluded[i];
+		if (!ioctl(fd, MTK_VCU_GCE_FLUSH, &req) || errno != EINVAL)
+			fail("GCE decoder bounds");
+	}
+}
+
 static void test_scratch(int fd, int other, int page)
 {
 	static const char ok[] = "CPH2201 VCU scratch pages and GCE bounds passed\n";
-	static struct mtk_vcu_gce_cmds cmds;
-	struct mtk_vcu_gce_submit req = { .commands = (uintptr_t)&cmds };
 	struct mtk_vcu_memory mem = { .len = page };
 	uint8_t *a, *b;
 	uint64_t offset;
@@ -53,9 +81,7 @@ static void test_scratch(int fd, int other, int page)
 		fail("scratch free");
 	if (map(fd, page, offset) != MAP_FAILED || errno != ENOENT)
 		fail("scratch released allocation");
-	cmds.count = MTK_VCU_GCE_MAX_CMDS + 1;
-	if (!ioctl(fd, MTK_VCU_GCE_FLUSH, &req) || errno != EINVAL)
-		fail("GCE command count");
+	test_decoder_commands(fd);
 	write(1, ok, sizeof(ok) - 1);
 }
 
