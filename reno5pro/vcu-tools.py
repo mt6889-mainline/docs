@@ -87,23 +87,34 @@ def install_venc_rc(library, root):
         target.chmod(0o600)
 
 
-def install(root):
+def install(root, firmware_only=False):
     if root.resolve().parent != WORK.resolve() or not root.is_dir():
         raise SystemExit('Expected a project ramdisk directory')
     if (CACHE / 'serial').read_text() != (DEVICE / 'serial').read_text().strip():
         raise SystemExit('VPUD runtime belongs to a different handset')
+    have_rc = False
     for line in (CACHE / 'SHA256SUMS').read_text().splitlines():
         digest, name = line.split()
         if not re.fullmatch(r'system/bin/linker|vendor/bin/vpud|vendor/lib/[\w.+@-]+\.so', name):
             raise SystemExit('Invalid file name in vpud manifest')
+        if firmware_only and name != 'vendor/lib/libvcodecdrv.so':
+            continue
         data = (CACHE / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             raise SystemExit('Invalid cached file ' + name)
+        if name == 'vendor/lib/libvcodecdrv.so':
+            install_venc_rc(data, root)
+            have_rc = True
+        if firmware_only:
+            continue
         file = root / name
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(data)
         file.chmod(0o755 if '/bin/' in name else 0o644)
-    install_venc_rc((root / 'vendor/lib/libvcodecdrv.so').read_bytes(), root)
+    if not have_rc:
+        raise SystemExit('No verified encoder library in the VCU manifest')
+    if firmware_only:
+        return
     (root / 'linkerconfig').mkdir(exist_ok=True)
     (root / 'linkerconfig/ld.config.txt').write_text(
         'dir.vcu = /vendor/bin\n[vcu]\nnamespace.default.isolated = false\n'
@@ -115,9 +126,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
     sub.add_parser('collect')
-    sub.add_parser('install').add_argument('root', type=Path)
+    stage = sub.add_parser('install')
+    stage.add_argument('root', type=Path)
+    stage.add_argument('--firmware-only', action='store_true',
+                       help='stage just the encoder firmware for the Phonewave boot tail')
     args = parser.parse_args()
     if args.action == 'collect':
         collect()
     else:
-        install(args.root)
+        install(args.root, args.firmware_only)
