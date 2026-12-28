@@ -64,6 +64,23 @@ def collect():
     print('Collected', len(manifest), 'verified ARM32 files for vpud')
 
 
+def install_venc_rc(library, root):
+    """Stage only the rate-control image observed in the CPH2201 H.264 job."""
+    digest = '4366f24e0f4645b74a9e2b32cf8a3514dd8f732ec55911477e00aa9eee6231b6'
+    # Multiple generations of RCPU code live in the same library.
+    header = bytes.fromhex('00000000 04010000 25101920 16361300')
+    start = library.find(header)
+    if start < 0 or library.find(header, start + 1) >= 0:
+        raise SystemExit('Missing or ambiguous MT6885 H.264 rate-control image')
+    image = library[start:start + 0x8040]
+    if hashlib.sha256(image).hexdigest() != digest:
+        raise SystemExit('Unexpected MT6885 H.264 rate-control firmware')
+    target = root / 'usr/lib/firmware/mediatek/mt6885/venc-h264-rc.bin'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(image)
+    target.chmod(0o600)
+
+
 def install(root):
     if root.resolve().parent != WORK.resolve() or not root.is_dir():
         raise SystemExit('Expected a project ramdisk directory')
@@ -80,6 +97,7 @@ def install(root):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(data)
         file.chmod(0o755 if '/bin/' in name else 0o644)
+    install_venc_rc((root / 'vendor/lib/libvcodecdrv.so').read_bytes(), root)
     (root / 'linkerconfig').mkdir(exist_ok=True)
     (root / 'linkerconfig/ld.config.txt').write_text(
         'dir.vcu = /vendor/bin\n[vcu]\nnamespace.default.isolated = false\n'
