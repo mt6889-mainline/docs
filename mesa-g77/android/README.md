@@ -22,7 +22,7 @@ Build the separate Arch Linux ARM package from the project root with
 local unsigned package under `out/mesa-g77-droidloom`. Copy the package to
 the phone, save your Android work and run the following in that directory.
 
-    sudo pacman -U ./mesa-G77-droidloom-*-aarch64.pkg.tar.zst
+    sudo pacman -U ./mesa-G77-droidloom-27.0.0_devel.20261228.2.g5be44a8d1e-1-aarch64.pkg.tar.zst
     sudo systemctl daemon-reload
     sudo systemctl restart droidloomd.service
     droidloomctl wait
@@ -52,21 +52,57 @@ over /etc/droidloom/cell.json for droidloomd. These paths apply inside Android.
 | /vendor/lib64/libgallium_dri.so | Android Panfrost build |
 | The three existing EGL and GLES override targets | libEGL_mesa.so, libGLESv1_CM_mesa.so and libGLESv2_mesa.so from the same build |
 
-The initial test used a temporary override and a CPU quota of 175% over
-20 ms periods. Its effect on frame rate is unknown. The packaged setup
-uses no CPU quota. After reboot, the five mounted libraries matched the
-package byte for byte and Android passed the offscreen checks again.
+## Android video and graphics checks
 
-## Results with ca9b995ef7
+The package pinned to `5be44a8d1e` includes the YV12 import fix in
+`f57c1bf0851`. Minigbm gives Android YV12 a private format code. The EGL
+importer now uses the DRM YVU420 format with the supplied plane metadata.
+Before the fix, importing the video buffer could abort SurfaceFlinger.
+The owner confirmed playback recovered. This verifies presentation of
+decoded frames. Hardware video decoding and encoding need separate tests.
 
-- Android's `cmd gpu vkjson` identified the Mali-G77 MC9 and PanVK 1.4.370.
-  The running Vulkan and Gallium library hashes matched the staged build.
-- `gltest` passed GLES 3.1 pixel readback. `vktest` passed compute, indexed draws,
-  repeated command submission, timestamp checks and pixel readback.
-- The owner completed 3DMark Wild Life and reported 1,988 points at 11.91 fps.
-  This is a single baseline, with no claim of Vulkan conformance.
-- Both `window egl` and `window vk` failed in the Android shell when the mapper could not
-  initialize and import an ImageReader buffer. These tests did not reach
-  pixel comparison. App presentation and the shell test use different paths.
-- CPU stalls remain under investigation. The benchmark ran on kernel build
-  43, which predates the fragmented scanout import check in a7470dd91.
+Use the test binaries in `.work/g77/droidloom/tests`. Copy them to a private
+test directory in Android and run the following from an Android shell there.
+The allocator selection applies only to the test process. Without it the
+shell mapper failed before pixel comparison on this system.
+
+    env vendor.minigbm.allocator=dma_heap_images ./yvtest
+    env vendor.minigbm.allocator=dma_heap_images ./gltest
+    env vendor.minigbm.allocator=dma_heap_images ./vktest --replay
+    env vendor.minigbm.allocator=dma_heap_images ./window egl
+    env vendor.minigbm.allocator=dma_heap_images ./window vk
+
+All five libraries matched the installed Arch package after a reboot.
+The tests passed YV12 imports at 576×1024 and 1024×576, RGBA and flexible
+YUV imports, GLES 3.1 readback, PanVK compute, repeated indexed draws,
+timestamps and host image copies. Each native window test compared every
+pixel in 24 synthetic frames. PanVK reported Vulkan 1.4.370 on Mali-G77 MC9.
+This is a local driver test with no claim of Khronos conformance.
+
+The command replay test uses 67 draws per submission, 32 warmups and 201
+samples. On the same A77, the median of five submission CPU medians went
+from 130.8 to 118.2 microseconds. The owner's earlier Wild Life run scored
+1,988 at 11.91 fps on `ca9b995ef7`. There is no new Wild Life score.
+
+## Telegram frame timing
+
+Keep Droidloom's renderer on automatic. It selected Skia OpenGL on this
+phone. A temporary forced Skia Vulkan launch aborted on Android's queue
+count check. The setting was cleared and Telegram relaunched successfully.
+Apps that use Vulkan directly can still select PanVK.
+
+With a 90 Hz display and playback stopped, scroll the Telegram Settings
+list vertically. Compare the intervals between consecutive valid
+`IntendedVsync` entries in `dumpsys gfxinfo org.telegram.messenger framestats`
+with Droidloom's clock audit. App timings and the count of frames delivered
+to the host measure different stages. Idle gaps are expected.
+
+| Observation | Before the CPU map | With the CPU map |
+| --- | --- | --- |
+| Median time issuing draw commands in a Settings scroll | 13.85 ms | 6.67 ms |
+| Full one-second clock audit intervals in a Settings scroll | 53–64 frames | 72–86 frames |
+
+A longer repeat delivered 73–90 frames per second. The owner confirmed
+smooth scrolling. No CPU pinning, frequency floor change or video playback
+was needed. Rates vary with content and temperature. See the [CPU map
+check](../../validation.md#watch-cpu-activity-on-phonewave).
