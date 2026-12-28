@@ -2,7 +2,7 @@
 # Built with package.sh from an Android NDK build of mt6889/g77-android.
 pkgname=mesa-G77-droidloom
 _commit=$(cat "$startdir/revision")
-pkgver=27.0.0_devel.20261228.2.g$(printf '%.10s' "$_commit")
+pkgver=27.0.0_devel.20261228.3.g$(printf '%.10s' "$_commit")
 pkgrel=1
 pkgdesc='Droidloom Android PanVK and Panfrost libraries for the Reno5 Pro'
 arch=(aarch64)
