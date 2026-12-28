@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <vulkan/vulkan.h>
 #include "vert.h"
 #include "frag.h"
@@ -56,8 +57,27 @@ static VkPipelineShaderStageCreateInfo stage(VkShaderStageFlagBits kind, const u
         .pName = "main"};
 }
 
+static uint64_t clock_ns(clockid_t clock) {
+    struct timespec t;
+    CHECK(!clock_gettime(clock, &t));
+    return (uint64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+static int compare_ns(const void *a, const void *b) {
+    uint64_t left = *(const uint64_t *)a, right = *(const uint64_t *)b;
+    return (left > right) - (left < right);
+}
+
+static void report(const char *name, uint64_t *samples, unsigned count) {
+    qsort(samples, count, sizeof(*samples), compare_ns);
+    printf("%s median %.1f us, p95 %.1f us\n", name, samples[count / 2] / 1e3,
+           samples[(count * 95 - 1) / 100] / 1e3);
+}
+
 int main(int argc, char **argv) {
     int offline = argc == 2 && !strcmp(argv[1], "--record-only");
+    int replay = argc == 2 && !strcmp(argv[1], "--replay");
+    CHECK(argc == 1 || offline || replay);
     int core14 = !offline;
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                              .apiVersion = core14 ? VK_API_VERSION_1_4 : VK_API_VERSION_1_3};
@@ -349,7 +369,19 @@ int main(int argc, char **argv) {
     /* A successful later draw must not hide a missing earlier draw. */
     VkRect2D strip = {{0, 0}, {4, 16}};
     vkCmdSetScissor(cb, 0, 1, &strip);
-    vkCmdDraw(cb, 3, 1, 0, 0);
+    if (replay) {
+        /* Give each direct draw its own pixel, keeping fragment cost small.
+         * Leave the other three strips to the indirect and indexed paths. */
+        for (int y = 0; y < 16; ++y) {
+            for (int x = 0; x < 4; ++x) {
+                VkRect2D pixel = {{x, y}, {1, 1}};
+                vkCmdSetScissor(cb, 0, 1, &pixel);
+                vkCmdDraw(cb, 3, 1, 0, 0);
+            }
+        }
+    } else {
+        vkCmdDraw(cb, 3, 1, 0, 0);
+    }
     strip.offset.x = 4;
     vkCmdSetScissor(cb, 0, 1, &strip);
     vkCmdDrawIndirect(cb, buf, 128, 1, sizeof(draw));
@@ -399,7 +431,10 @@ int main(int argc, char **argv) {
                          VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &host, 0, NULL, 0, NULL);
     VK(vkEndCommandBuffer(cb));
     /* Replay the same recorded jobs. Each pass must produce fresh output. */
-    for (unsigned pass = 0; !offline && pass < 3; ++pass) {
+    enum { WARMUP = 32, SAMPLES = 201 };
+    uint64_t cpu[SAMPLES], elapsed[SAMPLES], gpu_time[SAMPLES];
+    unsigned passes = replay ? WARMUP + SAMPLES : 3;
+    for (unsigned pass = 0; !offline && pass < passes; ++pass) {
         memset(mapped, 0, 64);
         memset((char *)mapped + 256, 0, 4096 - 256);
         VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
@@ -408,8 +443,12 @@ int main(int argc, char **argv) {
         VkSubmitInfo sub = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
                             .commandBufferCount = 1,
                             .pCommandBuffers = &cb};
+        uint64_t begin = clock_ns(CLOCK_MONOTONIC);
+        uint64_t before = clock_ns(CLOCK_THREAD_CPUTIME_ID);
         VK(vkQueueSubmit(queue, 1, &sub, fence));
+        uint64_t after = clock_ns(CLOCK_THREAD_CPUTIME_ID);
         VK(vkWaitForFences(dev, 1, &fence, VK_TRUE, 5000000000ULL));
+        uint64_t end = clock_ns(CLOCK_MONOTONIC);
         vkDestroyFence(dev, fence, NULL);
         uint64_t wide[NSAMPLES][2];
         uint32_t narrow[NSAMPLES][2];
@@ -427,8 +466,15 @@ int main(int argc, char **argv) {
             CHECK(n[0] == (uint32_t)w[0]);
         }
         CHECK(wide[NSAMPLES - 1][0] > wide[0][0]);
-        printf("%u ordered timestamps, host and GPU copies match (%.4f ns/tick)\n",
-               NSAMPLES, props.limits.timestampPeriod);
+        if (pass >= WARMUP) {
+            cpu[pass - WARMUP] = after - before;
+            elapsed[pass - WARMUP] = end - begin;
+            gpu_time[pass - WARMUP] = (wide[NSAMPLES - 1][0] - wide[0][0]) *
+                                      (double)props.limits.timestampPeriod;
+        }
+        if (!pass)
+            printf("%u ordered timestamps, host and GPU copies match (%.4f ns/tick)\n",
+                   NSAMPLES, props.limits.timestampPeriod);
         for (unsigned i = 0; i < 16; i++)
             CHECK(((uint32_t *)mapped)[i] == 0x90800011u + i);
         for (unsigned i = 0; i < 256; i++)
@@ -448,8 +494,15 @@ int main(int argc, char **argv) {
                 .pRegions = &region};
             VK(vkCopyImageToMemory(dev, &info));
             CHECK(!memcmp(pixels, (uint32_t *)mapped + 64, sizeof(pixels)));
-            puts("Core 1.4 push descriptors, UINT8 indexed draws and host image copy passed");
+            if (!pass)
+                puts("Core 1.4 push descriptors, UINT8 indexed draws and host image copy passed");
         }
+    }
+    if (replay) {
+        printf("67 draws per submission, %u warmups, %u samples\n", WARMUP, SAMPLES);
+        report("vkQueueSubmit thread CPU", cpu, SAMPLES);
+        report("Submit to fence", elapsed, SAMPLES);
+        report("GPU timestamp span", gpu_time, SAMPLES);
     }
     vkDestroyCommandPool(dev, pool, NULL);
     vkDestroyQueryPool(dev, timestamps, NULL);
