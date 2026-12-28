@@ -79,7 +79,31 @@ Android was restored and the boot partition hash matched after both runs.
 
 ## Interpreting power results
 
-**Intermittent startup stalls remain unresolved.** Two of the 64 saved
+**Droidloom startup lockup fixed in Gen4m.** On diagnostic image 143,
+a GICv3 pseudo-NMI reached the stalled CPU 6. Android was configuring
+the IPv4 address of its virtual Ethernet interface named `wlan0`. The
+MediaTek Wi-Fi notifier matched the name and treated an unrelated
+interface's private data as its own. The trace went from `netdev_event`
+through `kalSetNetAddressFromInterface` and `kalIoctlByBssIdx` to a spin
+lock inside `down_interruptible`. Ordinary interrupts were masked.
+
+Kernel commit `07f0c69ad` checks the interface operations before reading
+private data. Four observed starts of image 146 (kernel build 47) completed
+with zero RCU stalls, kernel oopses or failed system services. Every boot
+used all 16 frequency steps on each cluster, with schedutil, PSCI idle,
+thermal protection and no Droidloom CPU quota. The Android virtual link
+acquired IPv4 while host `wlan1` was up. [Isolated tests](validation.md#check-wi-fi-notifications-during-android-startup)
+completed 640 IPv4 add/remove cycles in five runs. The last two boots used
+the [packaged Android graphics drivers](mesa-g77/android/README.md).
+
+A Panfrost scheduler timeout occurred on the first run before installing
+the Android package. The following three boot journals showed none. The
+highest sampled CPU sensor reading was 95.3°C during startup. Thermal
+scaling reduced the clock limits under load. Longer use still needs
+observation. The older logs lack a backtrace from the stalled CPU, so
+the same cause cannot be assigned to every previous freeze.
+
+**Earlier observations.** Two of the 64 saved
 boot journals reviewed through image 141 recorded an RCU stall. CPU 5
 stalled on image 130 during audio work and CPU 6 stopped answering
 backtrace requests on image 136 during modem work. The modem continued

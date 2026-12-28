@@ -11,7 +11,7 @@ userdata. The earlier timed test images use a RAM-only shell.
 ## Hardware at a glance
 
 These results combine the timed tests with the installed Denial session
-through the image 142 restart tests. [See the test results](hardware.md)
+through the image 146 restart tests. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
@@ -35,7 +35,7 @@ for measurements and limits.
 | --- | --- | --- |
 | Camera experience | Upright main, selfie and 0.6× views, main autofocus | Colour, noise, auxiliary app controls and 60 fps |
 | Cellular | Automatic radio retry, SIM detection and 4G registration at boot | Long-term signal stability, calls and mobile data |
-| Startup stability | Some boots reach the launcher and pass all CPU checks | Three startup stalls affected both CPU clusters. The cause remains open. |
+| Startup stability | Fixed a Gen4m Wi-Fi lockup during Droidloom startup. Four boots passed. | Verify long-term stability. Earlier freezes lack a backtrace from the affected CPU. |
 | System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
 | Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
