@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""Show and adjust CPU, GPU, VCORE and DRAM settings on CPH2201."""
+"""Show and adjust CPU, CCI, GPU, VCORE and DRAM settings on CPH2201."""
 
 import argparse
 from contextlib import contextmanager
@@ -16,9 +16,11 @@ CPU = Path('/sys/devices/system/cpu/cpufreq')
 DEVFREQ = Path('/sys/class/devfreq')
 DRAM = DEVFREQ / '10012000.system-controller'
 GPU = DEVFREQ / '13000000.gpu'
-DEVICES = {'little': CPU / 'policy0', 'big': CPU / 'policy4', 'gpu': GPU / 'device'}
+CCI = DEVFREQ / 'cci'
+DEVICES = {'little': CPU / 'policy0', 'big': CPU / 'policy4',
+           'cci': CCI / 'device', 'gpu': GPU / 'device'}
 VCORE = DRAM / 'device/vcore_min_gear'
-DRAM_RATE = DEVFREQ / 'cci/device/dram_rate_mts'
+DRAM_RATE = CCI / 'device/dram_rate_mts'
 DRAM_SPEEDS = ('auto', '1534', '1866', '2366', '3068', '3733')
 OFFSETS = range(-25000, 1, 6250)
 
@@ -102,20 +104,25 @@ def trial(path, value):
 
 def status():
     for name, directory in DEVICES.items():
-        clock = GPU / 'cur_freq' if name == 'gpu' else directory / 'cpuinfo_cur_freq'
+        if name == 'cci' and not (directory / 'voltage_offset_uv').exists():
+            continue
+        devfreq = name in ('gpu', 'cci')
+        clock = directory.parent / 'cur_freq' if devfreq else directory / 'cpuinfo_cur_freq'
         # Sysfs has no atomic frequency/voltage snapshot. Avoid pairing a
         # selector with the clock reading from a different operating point.
         for _ in range(5):
             freq = read(clock)
             uv = read(directory / 'voltage_now_uv')
+            offset = read(directory / 'voltage_offset_uv')
+            vote = read(directory / 'voltage_vote_uv') if name == 'cci' else None
             if freq == read(clock):
-                mhz = freq / (1e6 if name == 'gpu' else 1e3)
+                mhz = freq / (1e6 if devfreq else 1e3)
                 label = f'{mhz:8.2f} MHz'
                 break
         else:
             label = '    changing'
-        offset = read(directory / 'voltage_offset_uv')
-        print(f'{name:6} {label}  selector {uv:7} uV  trim {offset:6} uV')
+        detail = f'  CCI request {vote} uV' if vote is not None else ''
+        print(f'{name:6} {label}  selector {uv:7} uV  trim {offset:6} uV{detail}')
     print(f"VCORE  {read(DRAM / 'device/vcore_now_uv')} uV  floor {read(VCORE)}")
     requested = read(DRAM_RATE) if DRAM_RATE.exists() else 0
     actual = dram_speed()
@@ -127,7 +134,11 @@ def status():
 
 def reset():
     errors = []
-    settings = [(VCORE, 3)] + [(d / 'voltage_offset_uv', 0) for d in DEVICES.values()]
+    settings = [(VCORE, 3)]
+    for name, directory in DEVICES.items():
+        path = directory / 'voltage_offset_uv'
+        if name != 'cci' or path.exists():
+            settings.append((path, 0))
     if DRAM_RATE.exists():
         settings.append((DRAM_RATE, 0))
     for path, value in settings:
