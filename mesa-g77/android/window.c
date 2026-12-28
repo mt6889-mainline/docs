@@ -103,7 +103,7 @@ static void egl_test(void) {
     eglTerminate(d);
 }
 
-static void vk_test(void) {
+static void vk_test(unsigned queue_count) {
     const char *iext[] = {"VK_KHR_surface", "VK_KHR_android_surface"};
     const char *dext[] = {"VK_KHR_swapchain"};
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
@@ -133,10 +133,14 @@ static void vk_test(void) {
     VkSurfaceCapabilitiesKHR caps;
     OK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu, surf, &caps));
     CHECK(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-    float priority = 1;
+    VkQueueFamilyProperties family;
+    n = 1;
+    vkGetPhysicalDeviceQueueFamilyProperties(gpu, &n, &family);
+    CHECK(n && family.queueCount >= queue_count);
+    float priorities[2] = {1, 0};
     VkDeviceQueueCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
-                                  .queueCount = 1,
-                                  .pQueuePriorities = &priority};
+                                  .queueCount = queue_count,
+                                  .pQueuePriorities = priorities};
     VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
                              .queueCreateInfoCount = 1,
                              .pQueueCreateInfos = &qi,
@@ -144,8 +148,9 @@ static void vk_test(void) {
                              .ppEnabledExtensionNames = dext};
     VkDevice dev;
     OK(vkCreateDevice(gpu, &di, NULL, &dev));
-    VkQueue queue;
-    vkGetDeviceQueue(dev, 0, 0, &queue);
+    VkQueue queues[2];
+    for (unsigned i = 0; i < queue_count; ++i)
+        vkGetDeviceQueue(dev, 0, i, &queues[i]);
     VkSwapchainCreateInfoKHR sc = {
         .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
         .surface = surf,
@@ -165,6 +170,10 @@ static void vk_test(void) {
     n = 16;
     OK(vkGetSwapchainImagesKHR(dev, swap, &n, images));
     printf("%u swapchain images\n", n);
+    VkSemaphore ready[16];
+    VkSemaphoreCreateInfo sem = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    for (unsigned i = 0; i < n; ++i)
+        OK(vkCreateSemaphore(dev, &sem, NULL, &ready[i]));
     VkCommandPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
                                   .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT};
     VkCommandPool pool;
@@ -205,16 +214,26 @@ static void vk_test(void) {
         OK(vkEndCommandBuffer(cb));
         VkSubmitInfo sub = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
                             .commandBufferCount = 1,
-                            .pCommandBuffers = &cb};
-        OK(vkQueueSubmit(queue, 1, &sub, VK_NULL_HANDLE));
+                            .pCommandBuffers = &cb,
+                            .signalSemaphoreCount = 1,
+                            .pSignalSemaphores = &ready[idx]};
+        VkQueue render = queues[f % queue_count];
+        VkQueue display = queues[(f + 1) % queue_count];
+        OK(vkQueueSubmit(render, 1, &sub, VK_NULL_HANDLE));
         VkPresentInfoKHR present = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+                                    .waitSemaphoreCount = 1,
+                                    .pWaitSemaphores = &ready[idx],
                                     .swapchainCount = 1,
                                     .pSwapchains = &swap,
                                     .pImageIndices = &idx};
-        OK(vkQueuePresentKHR(queue, &present));
-        OK(vkQueueWaitIdle(queue));
+        OK(vkQueuePresentKHR(display, &present));
+        /* The Android consumer must observe the release fence on its own. */
         check_frame(f);
+        OK(vkQueueWaitIdle(render));
     }
+    OK(vkDeviceWaitIdle(dev));
+    for (unsigned i = 0; i < n; ++i)
+        vkDestroySemaphore(dev, ready[i], NULL);
     vkDestroyFence(dev, fence, NULL);
     vkDestroyCommandPool(dev, pool, NULL);
     vkDestroySwapchainKHR(dev, swap, NULL);
@@ -232,7 +251,9 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "egl"))
         egl_test();
     else if (!strcmp(argv[1], "vk"))
-        vk_test();
+        vk_test(1);
+    else if (!strcmp(argv[1], "vk2"))
+        vk_test(2);
     else
         return 2;
     AImageReader_delete(reader);
