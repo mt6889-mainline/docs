@@ -1,0 +1,16 @@
+[Unit]
+Description=Prepare the CPH2201 Android graphics drivers for Droidloom
+PartOf=droidloomd.service
+StopWhenUnneeded=yes
+ConditionPathExists=/etc/droidloom/cell.json
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=mesa-g77-droidloom
+RuntimeDirectoryMode=0755
+UMask=0022
+ExecStart=/usr/bin/python -I /usr/lib/mesa-G77/android/project.py
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=yes

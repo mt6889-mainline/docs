@@ -77,13 +77,14 @@ new drivers on the phone before installation. A different package hash skips
 this compatibility step on the next boot.
 
 The kernel includes Rust Binder, private networking for the Android
-container and Panfrost timeline synchronization. The Droidloom bridge
-uses the host's Mesa drivers. The daemon mounts a separate hash-checked
-Android Gallium copy read-only in its own namespace. The installed
-libraries remain unchanged. To check startup under your normal account,
+container and Panfrost timeline synchronization. The bridge uses the
+host's Mesa drivers. The [Droidloom package](mesa-g77/android/README.md)
+provides Android's own Panfrost and PanVK libraries, including the Vulkan
+HAL. Without this package the original boot service prepares a hash-checked
+Android Gallium copy. To check startup under your normal account,
 run the following and open Android Settings.
 
-    systemctl is-active cph2201-droidloom-mesa.service
+    systemctl is-active mesa-g77-droidloom.service
     droidloomctl status
 
 On the test image Android reported ready and Settings responded after

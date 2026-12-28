@@ -15,11 +15,35 @@ It checks the pinned libdrm archive, links it statically and verifies the HAL
 symbol and ELF dependencies. Outputs live under .work/g77/droidloom in
 stage/usr/local/lib and tests. The build leaves the phone unchanged.
 
-## Test setup on December 28, 2026
+## Install or remove the Android drivers
 
-A temporary systemd override mounted a copy of the Droidloom cell configuration
-from /run over /etc/droidloom/cell.json for droidloomd. The following paths
-were projected inside Android only.
+Build the separate Arch Linux ARM package from the project root with
+`docs-mt6889/mesa-g77/android/package.sh`. It runs the build and writes a
+local unsigned package under `out/mesa-g77-droidloom`. Copy the package to
+the phone, save your Android work and run the following in that directory.
+
+    sudo pacman -U ./mesa-G77-droidloom-*-aarch64.pkg.tar.zst
+    sudo systemctl daemon-reload
+    sudo systemctl restart droidloomd.service
+    droidloomctl wait
+    systemctl is-active mesa-g77-droidloom.service
+    sudo test -s /run/mesa-g77-droidloom/cell.json
+
+The service prepares its files under `/run` on each start. It checks the
+board, graphics backend, vendor image layout and HAL property first. If
+the layout changes, inspect `journalctl -u mesa-g77-droidloom.service`.
+The optional mount leaves the installed configuration in use if the
+generated file is absent. Check `getprop ro.hardware.vulkan` and
+`cmd gpu vkjson` in Android for `panfrost` and the G77 device. The host's
+`vulkaninfo` checks a different loader.
+
+To revert, remove only `mesa-G77-droidloom` with pacman and reboot. The
+original Droidloom files, vendor image and host package stay in place.
+
+## Files used by the Android cell
+
+The systemd override mounts a copy of the Droidloom cell configuration
+over /etc/droidloom/cell.json for droidloomd. These paths apply inside Android.
 
 | Android path | Input |
 | --- | --- |
@@ -28,11 +52,10 @@ were projected inside Android only.
 | /vendor/lib64/libgallium_dri.so | Android Panfrost build |
 | The three existing EGL and GLES override targets | libEGL_mesa.so, libGLESv1_CM_mesa.so and libGLESv2_mesa.so from the same build |
 
-Rebooting clears this setup. Check the contents of the hardware directory
-before reusing the test on another vendor image. Projecting a directory hides
-any other modules installed there. Keep the original image and configuration
-intact. A separate runtime CPU limit of 175% over 20 ms periods was active
-for stall diagnosis. Its effect on frame rate is unknown.
+The initial test used a temporary override and a CPU quota of 175% over
+20 ms periods. Its effect on frame rate is unknown. The packaged setup
+uses no CPU quota. After reboot, the five mounted libraries matched the
+package byte for byte and Android passed the offscreen checks again.
 
 ## Results with ca9b995ef7
 
