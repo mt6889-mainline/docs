@@ -58,8 +58,9 @@ static VkPipelineShaderStageCreateInfo stage(VkShaderStageFlagBits kind, const u
 
 int main(int argc, char **argv) {
     int offline = argc == 2 && !strcmp(argv[1], "--record-only");
+    int core14 = !offline;
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-                             .apiVersion = VK_API_VERSION_1_3};
+                             .apiVersion = core14 ? VK_API_VERSION_1_4 : VK_API_VERSION_1_3};
     VkInstanceCreateInfo instance_info = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
                                           .pApplicationInfo = &app};
     VkInstance instance;
@@ -89,6 +90,17 @@ int main(int argc, char **argv) {
     while (family < n && (queues[family].queueFlags & required) != required)
         family++;
     CHECK(family < n);
+    VkPhysicalDeviceProperties props;
+    vkGetPhysicalDeviceProperties(gpu, &props);
+    int timed = props.limits.timestampComputeAndGraphics;
+    CHECK(VK_API_VERSION_MAJOR(props.apiVersion) == 1);
+    CHECK(VK_API_VERSION_MINOR(props.apiVersion) == (core14 ? 4u : 3u));
+    printf("Vulkan %u.%u.%u\n", VK_API_VERSION_MAJOR(props.apiVersion),
+           VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion));
+    if (!offline || timed) {
+        CHECK(timed && queues[family].timestampValidBits == 64);
+        CHECK(props.limits.timestampPeriod > 0);
+    }
     float priority = 1;
     VkDeviceQueueCreateInfo qci = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
                                    .queueFamilyIndex = family,
@@ -97,6 +109,27 @@ int main(int argc, char **argv) {
     VkPhysicalDeviceDynamicRenderingFeatures dr = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES,
         .dynamicRendering = VK_TRUE};
+    VkPhysicalDeviceSynchronization2Features sync = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES,
+        .synchronization2 = VK_TRUE};
+    VkPhysicalDeviceVulkan14Features features14 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES};
+    if (core14) {
+        VkPhysicalDeviceFeatures2 f = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+                                       .pNext = &features14};
+        vkGetPhysicalDeviceFeatures2(gpu, &f);
+        CHECK(features14.pushDescriptor && features14.hostImageCopy &&
+              features14.indexTypeUint8 && features14.dynamicRenderingLocalRead &&
+              features14.maintenance5 && features14.maintenance6);
+        features14 = (VkPhysicalDeviceVulkan14Features){
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES,
+            .pushDescriptor = VK_TRUE,
+            .hostImageCopy = VK_TRUE,
+            .indexTypeUint8 = VK_TRUE,
+            .maintenance5 = VK_TRUE};
+        sync.pNext = &features14;
+    }
+    dr.pNext = &sync;
     VkDeviceCreateInfo device_info = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
                                       .pNext = &dr,
                                       .queueCreateInfoCount = 1,
@@ -134,9 +167,11 @@ int main(int argc, char **argv) {
     VkDispatchIndirectCommand dispatch = {4, 2, 1};
     VkDrawIndexedIndirectCommand indexed = {.indexCount = 3, .instanceCount = 1};
     const uint16_t indices[] = {0, 1, 2};
+    const uint8_t indices8[] = {0, 1, 2};
     memcpy((char *)mapped + 144, &dispatch, sizeof(dispatch));
     memcpy((char *)mapped + 160, &indexed, sizeof(indexed));
     memcpy((char *)mapped + 192, indices, sizeof(indices));
+    memcpy((char *)mapped + 208, indices8, sizeof(indices8));
 
     const VkFormat fmt = VK_FORMAT_R8G8B8A8_UNORM;
     VkImageCreateInfo ici = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -147,7 +182,8 @@ int main(int argc, char **argv) {
                              .arrayLayers = 1,
                              .samples = VK_SAMPLE_COUNT_1_BIT,
                              .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-                                      VK_IMAGE_USAGE_TRANSFER_SRC_BIT};
+                                      VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                      (core14 ? VK_IMAGE_USAGE_HOST_TRANSFER_BIT : 0)};
     VkImage img;
     VK(vkCreateImage(dev, &ici, NULL, &img));
     vkGetImageMemoryRequirements(dev, img, &req);
@@ -166,30 +202,34 @@ int main(int argc, char **argv) {
                                             .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
     VkDescriptorSetLayoutCreateInfo li = {.sType =
                                               VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+                                          .flags = core14 ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT : 0,
                                           .bindingCount = 1,
                                           .pBindings = &binding};
     VkDescriptorSetLayout set_layout;
     VK(vkCreateDescriptorSetLayout(dev, &li, NULL, &set_layout));
-    VkDescriptorPoolSize size = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1};
-    VkDescriptorPoolCreateInfo dpi = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-                                      .poolSizeCount = 1,
-                                      .pPoolSizes = &size,
-                                      .maxSets = 1};
-    VkDescriptorPool dp;
-    VK(vkCreateDescriptorPool(dev, &dpi, NULL, &dp));
-    VkDescriptorSetAllocateInfo da = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                      .descriptorPool = dp,
-                                      .descriptorSetCount = 1,
-                                      .pSetLayouts = &set_layout};
-    VkDescriptorSet set;
-    VK(vkAllocateDescriptorSets(dev, &da, &set));
+    VkDescriptorPool dp = VK_NULL_HANDLE;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (!core14) {
+        VkDescriptorPoolSize size = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1};
+        VkDescriptorPoolCreateInfo dpi = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+                                          .poolSizeCount = 1,
+                                          .pPoolSizes = &size,
+                                          .maxSets = 1};
+        VK(vkCreateDescriptorPool(dev, &dpi, NULL, &dp));
+        VkDescriptorSetAllocateInfo da = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                                          .descriptorPool = dp,
+                                          .descriptorSetCount = 1,
+                                          .pSetLayouts = &set_layout};
+        VK(vkAllocateDescriptorSets(dev, &da, &set));
+    }
     VkDescriptorBufferInfo dbi = {buf, 0, 64};
     VkWriteDescriptorSet wr = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
                                .dstSet = set,
                                .descriptorCount = 1,
                                .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                                .pBufferInfo = &dbi};
-    vkUpdateDescriptorSets(dev, 1, &wr, 0, NULL);
+    if (!core14)
+        vkUpdateDescriptorSets(dev, 1, &wr, 0, NULL);
     VkPipelineLayoutCreateInfo pli = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
                                       .setLayoutCount = 1,
                                       .pSetLayouts = &set_layout};
@@ -249,13 +289,30 @@ int main(int argc, char **argv) {
                                              .pDynamicState = &dynamic,
                                              .layout = layout};
     VK(vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &graphics, NULL, &gp));
+    enum { NSAMPLES = 7, FIRST = 1 };
+    VkQueryPool timestamps = VK_NULL_HANDLE;
+    if (timed) {
+        VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+                                    .queryType = VK_QUERY_TYPE_TIMESTAMP,
+                                    .queryCount = FIRST + NSAMPLES};
+        VK(vkCreateQueryPool(dev, &qi, NULL, &timestamps));
+    }
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     VK(vkBeginCommandBuffer(cb, &bi));
+    if (timed) {
+        vkCmdResetQueryPool(cb, timestamps, FIRST, NSAMPLES);
+        vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestamps, FIRST);
+    }
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cp);
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, 0, NULL);
+    if (core14)
+        vkCmdPushDescriptorSet(cb, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &wr);
+    else
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, 0, NULL);
     /* Disjoint halves of the result buffer exercise both workgroup paths. */
     vkCmdDispatch(cb, 8, 1, 1);
     vkCmdDispatchIndirect(cb, buf, 144);
+    if (timed)
+        vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, timestamps, FIRST + 1);
     VkImageMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
                                     .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                                     .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
@@ -286,14 +343,27 @@ int main(int argc, char **argv) {
     strip.offset.x = 4;
     vkCmdSetScissor(cb, 0, 1, &strip);
     vkCmdDrawIndirect(cb, buf, 128, 1, sizeof(draw));
-    vkCmdBindIndexBuffer(cb, buf, 192, VK_INDEX_TYPE_UINT16);
+    if (timed)
+        vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, timestamps, FIRST + 2);
+    if (core14)
+        vkCmdBindIndexBuffer2(cb, buf, 208, sizeof(indices8), VK_INDEX_TYPE_UINT8);
+    else
+        vkCmdBindIndexBuffer(cb, buf, 192, VK_INDEX_TYPE_UINT16);
     strip.offset.x = 8;
     vkCmdSetScissor(cb, 0, 1, &strip);
     vkCmdDrawIndexed(cb, 3, 1, 0, 0, 0);
     strip.offset.x = 12;
     vkCmdSetScissor(cb, 0, 1, &strip);
     vkCmdDrawIndexedIndirect(cb, buf, 160, 1, sizeof(indexed));
+    if (timed)
+        vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, timestamps,
+                             FIRST + 3);
+    if (timed)
+        vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, timestamps,
+                             FIRST + 4);
     vkCmdEndRendering(cb);
+    if (timed)
+        vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, timestamps, FIRST + 5);
     barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
     barrier.oldLayout = barrier.newLayout;
@@ -304,6 +374,13 @@ int main(int argc, char **argv) {
                               .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
                               .imageExtent = {16, 16, 1}};
     vkCmdCopyImageToBuffer(cb, img, barrier.newLayout, buf, 1, &copy);
+    VkQueryResultFlags flags = VK_QUERY_RESULT_WITH_AVAILABILITY_BIT | VK_QUERY_RESULT_WAIT_BIT;
+    if (timed) {
+        vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, timestamps, FIRST + 6);
+        vkCmdCopyQueryPoolResults(cb, timestamps, FIRST, NSAMPLES, buf, 2048, 24,
+                                  flags | VK_QUERY_RESULT_64_BIT);
+        vkCmdCopyQueryPoolResults(cb, timestamps, FIRST, NSAMPLES, buf, 3072, 12, flags);
+    }
     VkMemoryBarrier host = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
                             .srcAccessMask =
                                 VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_WRITE_BIT,
@@ -321,12 +398,48 @@ int main(int argc, char **argv) {
         VK(vkQueueSubmit(queue, 1, &sub, fence));
         VK(vkWaitForFences(dev, 1, &fence, VK_TRUE, 5000000000ULL));
         vkDestroyFence(dev, fence, NULL);
+        uint64_t wide[NSAMPLES][2];
+        uint32_t narrow[NSAMPLES][2];
+        VK(vkGetQueryPoolResults(dev, timestamps, FIRST, NSAMPLES, sizeof(wide), wide,
+                                 sizeof(*wide), flags | VK_QUERY_RESULT_64_BIT));
+        VK(vkGetQueryPoolResults(dev, timestamps, FIRST, NSAMPLES, sizeof(narrow), narrow,
+                                 sizeof(*narrow), flags));
+        for (unsigned i = 0; i < NSAMPLES; i++) {
+            uint64_t *w = (uint64_t *)mapped + 256 + 3 * i;
+            uint32_t *n = (uint32_t *)mapped + 768 + 3 * i;
+            CHECK(wide[i][0] && wide[i][1] && narrow[i][1]);
+            CHECK(!i || wide[i][0] >= wide[i - 1][0]);
+            CHECK(w[0] == wide[i][0] && w[1] && !w[2]);
+            CHECK(n[0] == narrow[i][0] && n[1] && !n[2]);
+            CHECK(n[0] == (uint32_t)w[0]);
+        }
+        CHECK(wide[NSAMPLES - 1][0] > wide[0][0]);
+        printf("%u ordered timestamps, host and GPU copies match (%.4f ns/tick)\n",
+               NSAMPLES, props.limits.timestampPeriod);
         for (unsigned i = 0; i < 16; i++)
             CHECK(((uint32_t *)mapped)[i] == 0x90800011u + i);
         for (unsigned i = 0; i < 256; i++)
             CHECK(((uint32_t *)mapped)[64 + i] == 0xff00ff00u);
+        if (core14) {
+            uint32_t pixels[256] = {0};
+            VkImageToMemoryCopy region = {
+                .sType = VK_STRUCTURE_TYPE_IMAGE_TO_MEMORY_COPY,
+                .pHostPointer = pixels,
+                .imageSubresource = copy.imageSubresource,
+                .imageExtent = copy.imageExtent};
+            VkCopyImageToMemoryInfo info = {
+                .sType = VK_STRUCTURE_TYPE_COPY_IMAGE_TO_MEMORY_INFO,
+                .srcImage = img,
+                .srcImageLayout = barrier.newLayout,
+                .regionCount = 1,
+                .pRegions = &region};
+            VK(vkCopyImageToMemory(dev, &info));
+            CHECK(!memcmp(pixels, (uint32_t *)mapped + 64, sizeof(pixels)));
+            puts("Core 1.4 push descriptors, UINT8 indexed draws and host image copy passed");
+        }
     }
     vkDestroyCommandPool(dev, pool, NULL);
+    vkDestroyQueryPool(dev, timestamps, NULL);
     vkDestroyPipeline(dev, cp, NULL);
     vkDestroyPipeline(dev, gp, NULL);
     vkDestroyShaderModule(dev, stages[0].module, NULL);

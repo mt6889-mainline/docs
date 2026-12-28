@@ -7,7 +7,7 @@ export G=$ROOT/.work/g77 M=$ROOT/mesa-stuff/mesa
 export TMPDIR=$ROOT/.work/tmp TMP=$ROOT/.work/tmp TEMP=$ROOT/.work/tmp
 export XDG_CACHE_HOME=$G/cache PYTHONDONTWRITEBYTECODE=1
 export PATH=$G/venv/bin:$G/host/usr/bin:$PATH
-export PKGDEST=$ROOT/out/mesa-g77
+export PKGDEST=$ROOT/out/mesa-g77-combined
 mkdir -p "$TMPDIR" "$PKGDEST" "$G/package"
 cd "$G/package"
 cp "$here"/{PKGBUILD,build.sh} .

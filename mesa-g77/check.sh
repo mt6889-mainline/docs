@@ -7,7 +7,7 @@ here=$(dirname "$(realpath "$0")")
 root=$(realpath "$here/../..")
 g=$root/.work/g77
 m=$root/mesa-stuff/mesa
-out=$root/out/mesa-g77
+out=$root/out/mesa-g77-combined
 export TMPDIR=$root/.work/tmp TMP=$root/.work/tmp TEMP=$root/.work/tmp
 export XDG_CACHE_HOME=$g/cache XDG_RUNTIME_DIR=$g/runtime XDG_CONFIG_HOME=$g/runtime
 export XDG_DATA_HOME=$g/runtime MESA_SHADER_CACHE_DISABLE=true
@@ -17,16 +17,13 @@ cd "$g/checks"
 source "$here/PKGBUILD"
 stage=$(mktemp -d "$PWD/check.XXXXXXXX")
 trap 'rm -r -- "$stage"' EXIT
-packages=()
-for name in "${pkgname[@]}"; do
-    file=$name-$pkgver-$pkgrel-aarch64.pkg.tar.zst
-    [[ $(pacman -Qp "$out/$file") == "$name $pkgver-$pkgrel" ]]
-    bsdtar xOf "$out/$file" .PKGINFO | grep -Fx 'arch = aarch64'
-    bsdtar xf "$out/$file" -C "$stage" usr
-    packages+=("$file")
-done
+package=$pkgname-$pkgver-$pkgrel-aarch64.pkg.tar.zst
+[[ $(pacman -Qp "$out/$package") == "$pkgname $pkgver-$pkgrel" ]]
+bsdtar xOf "$out/$package" .PKGINFO | grep -Fx 'arch = aarch64'
+bsdtar xf "$out/$package" -C "$stage" usr
 lib=$stage/usr/lib
-[[ -e $lib/dri/panfrost_dri.so && ! -e $lib/libpanfrost_noop_drm_shim.so ]]
+[[ -e $lib/dri/panfrost_dri.so && -e $lib/libvulkan_panfrost.so &&
+   -e $lib/libVkLayer_MESA_device_select.so && ! -e $lib/libpanfrost_noop_drm_shim.so ]]
 [[ -z $(find "$stage" -xtype l -print -quit) ]]
 for f in "$lib"/*.so* "$lib"/dri/libdril_dri.so "$lib"/gbm/dri_gbm.so; do
     readelf -h "$f" | grep -q AArch64
@@ -56,17 +53,18 @@ qemu+=(-E LD_LIBRARY_PATH="$lib:$g/sysroot/usr/lib" -E LD_PRELOAD="$shim")
 "${qemu[@]}" "$g/sysroot/usr/bin/vulkaninfo" --summary > vulkaninfo.log
 grep -E 'deviceName|apiVersion|driverID|driverInfo' vulkaninfo.log
 grep -Fq "git-${_commit:0:10}" vulkaninfo.log
+grep -Eq "apiVersion[[:space:]]*=[[:space:]]*1[.]3[.]" vulkaninfo.log
 for i in gl gles vulkan; do
     "${qemu[@]}" "$out/checks/$i" --record-only | tee "$i.log"
     grep -Fq "git-${_commit:0:10}" "$i.log"
 done
 cd "$out"
-sed "s/@SHA@/${_commit:0:10}/g" "$here/preview.sh" > preview.sh
+sed -e "s/@SHA@/${_commit:0:10}/g" -e "s/@VERSION@/$pkgver-$pkgrel/g" "$here/preview.sh" > preview.sh
 cp "$here/README.md" .
-sha256sum "${packages[@]}" checks/{gl,gles,vulkan} preview.sh README.md > SHA256SUMS
+sha256sum "$package" checks/{gl,gles,vulkan} preview.sh README.md > SHA256SUMS
 sha256sum -c SHA256SUMS
 cd "$root/out"
-archive=mesa-g77-aarch64.tar.zst
-bsdtar --zstd -cf "$archive" "${packages[@]/#/mesa-g77/}" \
-    mesa-g77/{checks/gl,checks/gles,checks/vulkan,preview.sh,README.md,SHA256SUMS}
+archive=mesa-g77-combined-aarch64.tar.zst
+bsdtar --zstd -cf "$archive" "mesa-g77-combined/$package" \
+    mesa-g77-combined/{checks/gl,checks/gles,checks/vulkan,preview.sh,README.md,SHA256SUMS}
 sha256sum "$archive" > "$archive.sha256"
