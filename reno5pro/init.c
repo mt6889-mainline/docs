@@ -1186,6 +1186,10 @@ static void run_test(char *path)
 static void start_vcu(void)
 {
 	char *const daemon[] = { "/vendor/bin/vpud", NULL };
+	char *const daemon_env[] = {
+		"PATH=/vendor/bin:/system/bin", "ANDROID_ROOT=/system",
+		"LD_PRELOAD=/vendor/lib/libvcu-ion.so", "VCU_TEST_HEADERS=1", NULL
+	};
 	char *const test[] = { "/bin/test-vcu-dma", NULL };
 	int status;
 	pid_t pid;
@@ -1201,8 +1205,14 @@ static void start_vcu(void)
 		put("/dev/kmsg", "CPH2201 VCU DMA test failed, skipping service\n");
 		_exit(1);
 	}
+	/* Only vpud needs the fixed-size MT6885 model record. */
+	if (unshare(CLONE_NEWNS) || mount(NULL, "/", NULL, MS_PRIVATE | MS_REC, NULL) ||
+	    mount("/vendor/etc/vcu-model", "/proc/device-tree/model", NULL, MS_BIND, NULL)) {
+		put("/dev/kmsg", "CPH2201 VCU model setup failed\n");
+		_exit(1);
+	}
 	put("/dev/kmsg", "CPH2201 starting VCU service\n");
-	execve(daemon[0], daemon, env);
+	execve(daemon[0], daemon, daemon_env);
 	_exit(127);
 }
 
