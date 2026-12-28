@@ -17,6 +17,25 @@ def read(path):
     return path.read_text().strip()
 
 
+def check_capacity():
+    """Check the scheduler's scale against the board and cpufreq policies."""
+    peaks = [int(read(p / 'cpuinfo_max_freq')) for p in POLICIES]
+    weights = [284 * peaks[0], 1024 * peaks[1]]
+    for cluster, policy in enumerate(POLICIES):
+        members = range(cluster * 4, cluster * 4 + 4)
+        expected = weights[cluster] * 1024 // max(weights)
+        if sorted(map(int, read(policy / 'related_cpus').split())) != list(members):
+            sys.exit(f'Unexpected CPU membership in {policy.name}')
+        for number in members:
+            cpu = CPU / f'cpu{number}'
+            group = read(cpu / 'topology/cluster_cpus_list')
+            scale = int(read(cpu / 'cpu_capacity'))
+            if group != f'{members.start}-{members.stop - 1}' or scale != expected:
+                sys.exit(f'{cpu.name} reports cluster {group}, capacity {scale}. '
+                         f'Expected {members.start}-{members.stop - 1} and {expected}.')
+        print('#', policy.name, 'cluster', group, 'capacity', expected)
+
+
 def timer_counts():
     for line in Path('/proc/interrupts').read_text().splitlines():
         if line.rstrip().endswith('arch_timer'):
@@ -42,11 +61,15 @@ def sample(zones):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--seconds', type=int, default=75)
+    parser.add_argument('--check-capacity', action='store_true',
+                        help='validate the MT6885 CPU map and frequency-scaled capacities')
     args = parser.parse_args()
     if not 1 <= args.seconds <= 600:
         parser.error('Choose 1 to 600 seconds')
     if b'oppo,cph2201' not in Path('/proc/device-tree/compatible').read_bytes().split(b"\0"):
         sys.exit('Expected an OPPO CPH2201 device tree')
+    if args.check_capacity:
+        check_capacity()
     sensors = {read(z / 'type'): z / 'temp' for z in THERMAL.glob('thermal_zone*')}
     zones = [[sensors[f'{kind}-cpu{i}-thermal'] for i in range(4)]
              for kind in ('little', 'big')]
