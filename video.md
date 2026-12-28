@@ -125,7 +125,7 @@ done
 
 Run these sequentially as root on a Phonewave diagnostic build with the
 full stage. Only one process may own `/dev/vcu` at a time. Use the probe
-with the matching kernel from build 157 or later. It checks fresh kernel
+with the matching kernel from build 158 or later. It checks fresh kernel
 log records during its own six-second session.
 
 ```bash
@@ -136,6 +136,11 @@ VCU_TEST_CODEC=h264 VCU_INSPECT_NV12=1 bash ./vcu-probe.sh
 VCU_TEST_CODEC=hevc VCU_INSPECT_NV12=1 bash ./vcu-probe.sh
 VCU_TEST_CODEC=vp9 bash ./vcu-probe.sh
 ```
+
+The DMA probe includes a read-only command inspection test. On the ARM64
+emulator, the driver recognised 14 relative offsets used by the decoder
+and rejected eight invalid offsets, including clock and SMI registers.
+The inspector rejects execution even when every offset is valid.
 
 In five host test cycles the service requested one 122,880-byte tiled
 MT21S allocation per picture. The decoded picture buffer counts were 6
