@@ -8,10 +8,7 @@ cd "$(dirname "$0")"
 grep -aq 'oppo,cph2201' /proc/device-tree/compatible
 grep -aq 'mediatek,mt6885' /proc/device-tree/compatible
 [[ $(stat -c %s vendor/etc/vcu-model) == 1024 ]]
-if [[ $(readlink /proc/self/ns/mnt) == "$(readlink /proc/1/ns/mnt)" ]]; then
-    exec unshare --mount --propagation private bash "$PWD/vcu-probe.sh"
-fi
-mount --make-rprivate /
+unshare --mount --propagation private bash -seu <<'PROBE'
 mkdir -p dev/socket proc sys/firmware/devicetree/base
 for node in vcu null zero urandom random; do
     touch "dev/$node"
@@ -42,6 +39,7 @@ def enter():
 service = subprocess.Popen(['/vendor/bin/vpud'], preexec_fn=enter, env={
     'ANDROID_ROOT': '/system', 'PATH': '/vendor/bin:/system/bin',
     'LD_PRELOAD': '/vendor/lib/libvcu-ion.so', 'VCU_TEST_HEADERS': '1',
+    **({'VCU_INSPECT_NV12': '1'} if os.getenv('VCU_INSPECT_NV12') == '1' else {}),
 })
 try:
     deadline = time.monotonic() + 6
@@ -65,3 +63,4 @@ finally:
     log.close()
     os.unlink(path)
 PY
+PROBE

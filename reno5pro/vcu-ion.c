@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -91,13 +92,17 @@ int ion_alloc_camera(int client, size_t size, size_t align, unsigned int flags, 
 /* Only these boot-time test fixtures may be imported. The service holds the
  * original VCU file descriptions until exit, including after ion_free().
  */
-static struct mtk_vcu_test_buffer fixtures[2] = { { .fd = -1 }, { .fd = -1 } };
+static struct mtk_vcu_test_buffer fixtures[4] = {
+	[0 ... 3] = { .fd = -1 },
+};
 
 static int register_fixture(unsigned int role, const char *path)
 {
 	struct mtk_vcu_test_buffer buf = { .mem.len = 65536, .role = role };
 	int ret;
 
+	if (role == MTK_VCU_TEST_LUMA || role == MTK_VCU_TEST_CHROMA)
+		buf.mem.len = role == MTK_VCU_TEST_LUMA ? 320 * 256 : 320 * 128;
 	buf.fd = mt_ion_open("test");
 	if (buf.fd < 0)
 		return -errno;
@@ -105,9 +110,9 @@ static int register_fixture(unsigned int role, const char *path)
 		ret = -errno;
 		goto fail;
 	}
-	if (path) {
-		int input = open(path, O_RDONLY | O_CLOEXEC);
-		if (input < 0) {
+	if (role != MTK_VCU_TEST_OUTPUT) {
+		int input = path ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+		if (path && input < 0) {
 			ret = -errno;
 			goto fail;
 		}
@@ -115,13 +120,20 @@ static int register_fixture(unsigned int role, const char *path)
 				    buf.fd, MTK_VCU_MVA_BASE + buf.mem.iova);
 		if (data == MAP_FAILED) {
 			ret = -errno;
-			close(input);
+			if (input >= 0)
+				close(input);
 			goto fail;
 		}
-		ssize_t n = read(input, data, buf.mem.len);
-		close(input);
+		ssize_t n = buf.mem.len;
+		if (path) {
+			n = read(input, data, buf.mem.len);
+			close(input);
+		} else {
+			/* Limited-range gray NV12, with separate Y and UV planes. */
+			memset(data, role == MTK_VCU_TEST_LUMA ? 126 : 128, buf.mem.len);
+		}
 		munmap(data, buf.mem.len);
-		if (n <= 0 || n >= (ssize_t)buf.mem.len) {
+		if (n <= 0 || (path && n >= (ssize_t)buf.mem.len)) {
 			ret = -EINVAL;
 			goto fail;
 		}
@@ -149,8 +161,13 @@ __attribute__((constructor)) static void prepare_fixtures(void)
 	int ret = register_fixture(MTK_VCU_TEST_INPUT, "/vendor/etc/vcu-test.264");
 	if (!ret)
 		ret = register_fixture(MTK_VCU_TEST_OUTPUT, NULL);
+	if (!ret && getenv("VCU_INSPECT_NV12")) {
+		ret = register_fixture(MTK_VCU_TEST_LUMA, NULL);
+		if (!ret)
+			ret = register_fixture(MTK_VCU_TEST_CHROMA, NULL);
+	}
 	if (ret) {
-		fprintf(stderr, "VCU header test setup failed (%d)\n", ret);
+		fprintf(stderr, "VCU test setup failed (%d)\n", ret);
 		_exit(1);
 	}
 }
@@ -162,11 +179,14 @@ int ion_import(int client, int fd, int *handle)
 
 	if (fd < 0 || !handle)
 		return -EINVAL;
-	if (fd == fixtures[0].fd)
-		buf = &fixtures[0];
-	else if (fd == fixtures[1].fd)
-		buf = &fixtures[1];
-	else
+	buf = NULL;
+	for (unsigned int i = 0; i < sizeof(fixtures) / sizeof(*fixtures); i++) {
+		if (fd == fixtures[i].fd) {
+			buf = &fixtures[i];
+			break;
+		}
+	}
+	if (!buf)
 		return -EBADF;
 	pthread_mutex_lock(&lock);
 	for (unsigned int i = 0; i < sizeof(pool) / sizeof(*pool); i++) {
