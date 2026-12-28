@@ -6,10 +6,21 @@ Run host commands from the project root with `T=docs-mt6889/reno5pro`.
 The build and test scripts accept the [seven target names](../build.md#choose-one-target).
 Only `test.sh` and `restore.sh` write the handset boot partition.
 
+## On the phone
+
+[voltage.py](voltage.py) is installed as cph2201-voltage in the boot
+image. See [DRAM speed and voltage controls](../power.md) for automatic
+scaling, timed changes, readback and reset.
+
+[check-cci.py](check-cci.py) exercises a temporary CCI undervolt and
+both CPU clusters. See [test conditions and recovery](../power.md#repeat-the-cci-check)
+before running it.
+
 ## Host commands
 
 | Tool | Function | Device access |
 | --- | --- | --- |
+| [check-eem.py](check-eem.py) | Compare the saved stock EEM tables and high-bank mapping with a kernel build | Offline |
 | [backup.sh](backup.sh) | Save and verify the installed boot partition, serial and live FDT once | Reads rooted Android |
 | [sensor-calibration.sh](sensor-calibration.sh) | Read and verify the factory light, accelerometer and gyro words twice | Reads rooted Android |
 | [radio-firmware.py](radio-firmware.py) | `collect` stores a radio manifest and handset files. `install` stages verified copies into the ramdisk. | Android during collection |

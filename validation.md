@@ -151,6 +151,10 @@ higher independent bandwidth vote can prevent a downshift. Investigate
 any mismatch with the phone at idle. This short run does not establish
 long-term memory stability or battery savings.
 
+Release 12 includes a [runtime power utility](power.md). The separate
+[CCI exercise](power.md#repeat-the-cci-check) checks the shared regulator
+while a temporary CCI offset is active.
+
 The four I²C wrapper clocks, nine active AP adapters, two GCE mailboxes,
 two SMI common devices and six arbiters must match the expected addresses.
 The timed test checks the haptic input device and the controller's playback
@@ -213,7 +217,7 @@ connection is available and save stdout on the host.
 
     python3 check-cpu.py --seconds 75
 
-For release 11 or a kernel with commit `28d819a54`, also check the CPU map.
+For releases 11 and 12 or a kernel with commit `28d819a54`, also check the CPU map.
 
     python3 check-cpu.py --check-capacity --seconds 3
 

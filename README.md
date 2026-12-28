@@ -11,15 +11,15 @@ userdata. The earlier timed test images use a RAM-only shell.
 ## Hardware at a glance
 
 These results combine timed tests with the owner’s hands-on checks on
-the installed Denial system through release 11. [See the test results](hardware.md)
+the installed Denial system and recent diagnostic builds. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
 
 - LK boot, all eight CPU cores, 12 GiB RAM, chip identification and USB Bash
 - CPU idle, voltage and frequency scaling on both clusters, and CCI scaling
-- MT6315 processor and GPU voltage control over SPMI
-- DRAM scaling from 1534 to 3733 MT/s with CPU demand
+- [Live CPU, CCI and GPU voltage controls](power.md) over SPMI
+- [Automatic or manual DRAM scaling](power.md#set-the-dram-speed) from 1534 to 3733 MT/s and selectable VCORE floors
 - Touchscreen, power and volume keys, screen sleep and wake
 - [60 and 90 Hz display](display-port.md), console, Linux logos and brightness control
 - Wi-Fi internet access and repository downloads under Denial
@@ -36,10 +36,10 @@ for measurements and limits.
 | Component | What works | What remains |
 | --- | --- | --- |
 | Camera experience | Upright main, selfie and 0.6× views, main autofocus | Colour, noise, auxiliary app controls and 60 fps |
-| [Hardware video encoding](video.md) | H.264 Baseline and HEVC Main each passed 366 frames on diagnostic build 156 | Only 320 × 256 keyframes so far. Other sizes, inter frames and app integration remain open. Release 11 omits this driver. |
-| Startup stability | Fixed a Gen4m Wi-Fi lockup during Droidloom startup. Four boots passed. | Verify long-term stability. Earlier freezes lack a backtrace from the affected CPU. |
-| System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
-| Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
+| [Hardware video encoding](video.md) | H.264 Baseline and HEVC Main each passed 366 frames on diagnostic build 156 | Only 320 × 256 keyframes so far. Other sizes, inter frames and app integration remain open. Releases 11 and 12 omit this driver. |
+| Startup stability | Fixed a Wi-Fi lockup and shortened the CPU clock switch during Droidloom startup. | Verify long-term stability. Earlier freezes lack a backtrace from the affected CPU. |
+| System power | RTC wake from suspend-to-idle and VCORE scaling | Deep sleep, automatic per-chip voltage tuning and battery life measurements |
+| Battery and thermals | Charger input and battery readings, cooling response on all ten CPU and GPU zones | Charging control and sustained load tests |
 | Other audio paths | Built-in media playback and recording work together | Individual earpiece, secondary microphone and wired headset routes need separate checks |
 | USB | USB network, serial console and read-only storage | Writable transfers and OTG host mode |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
@@ -70,6 +70,7 @@ that still have Android userdata.
 | Diagnose a stuck splash, black screen, missing USB or power errors | [Troubleshooting](troubleshooting.md) |
 | See measurements, limitations and the boot history | [Hardware results](hardware.md) |
 | Trace LK handoff, board selection and driver ownership | [Kernel architecture](architecture.md) |
+| Select a DRAM speed, adjust voltage or restore defaults | [Power controls](power.md) |
 | Test VENC0 and check the decoder status | [Hardware video](video.md) |
 | Compare the two display paths or check refresh rates | [Display port](display-port.md) |
 | Interpret sensor units and calibration | [NanoHub IIO guide](Documentation/iio/mt6885-nanohub.rst) |

@@ -9,7 +9,15 @@ ramdisk, original DT table and device-specific EROFS filesystem. LK reads
 the v2 boot header. No separate init_boot partition exists. The phone
 mounts an ext4 root of about 220 GiB and EROFS at /usr/lib/modules.
 
-The local `out/boot-cph2201-11.img` release includes the Gen4m fix for
+Release 12 (`out/boot-cph2201-12.img`) adds [DRAM speed and voltage
+controls](power.md), shorter CPU and CCI clock transitions, charger input
+readings and faster thermal polling. It starts with automatic DRAM scaling,
+zero trims and VCORE floor 3. Its kernel matches diagnostic build 169 byte
+for byte. The release ramdisk files and modes match release 11. The boot
+image and power tool were verified before flashing only the boot partition.
+USB networking returned on the installed release.
+
+Release 11 introduced the Gen4m fix for
 [Droidloom startup stalls](hardware.md#interpreting-power-results) and the
 [CPU capacity map](validation.md#watch-cpu-activity-on-phonewave) in
 `28d819a54`. Its kernel matches diagnostic image 147 byte for byte.

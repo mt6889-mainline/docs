@@ -1,0 +1,162 @@
+# DRAM speed and voltage controls on the Reno5 Pro
+
+[Overview](README.md) · [Hardware results](hardware.md) · [Denial Mobile](phonewave.md)
+
+The CPH2201 on [release 12](phonewave.md) starts with automatic DRAM
+scaling, the original CPU, CCI and GPU voltage tables and VCORE gear 3.
+Changes take effect immediately. Rebooting restores these defaults. The
+tool installs with the kernel on the boot partition. It needs Python 3
+on the phone.
+
+## Set the DRAM speed
+
+Run these commands in the phone's Linux terminal. The first trial requests
+3068 MT/s for ten seconds and restores your previous request.
+
+    p=/usr/lib/modules/$(uname -r)/libexec/cph2201-voltage
+    sudo "$p" show
+    sudo "$p" dram 3068 --seconds 10
+
+To keep a request active until you change it or restart the phone, omit
+`--seconds`. To resume automatic scaling, select `auto`.
+
+    sudo "$p" dram 2366
+    sudo "$p" show
+    sudo "$p" dram auto
+
+| Setting | Effect |
+| --- | --- |
+| auto | The CPU interconnect requests memory bandwidth as CPU demand changes. |
+| 1534, 1866, 2366, 3068, 3733 | Select a transfer rate in MT/s. Higher rates can increase power use. |
+
+The DRAM line shows the physical interface rate first and your request
+second. A manual setting replaces the CPU bandwidth hint. It leaves CPU
+frequency scaling, the devfreq minimum, firmware and other clients active.
+A higher independent request can keep the memory faster. The stock
+controller masks the 800 and 1200 MT/s levels. The tool rejects both.
+
+## Try a voltage change
+
+**Save your work first.** Undervolting can freeze the handset or corrupt
+unsaved data. Start with one short trial on one domain. The following
+examples each restore the prior setting before returning.
+
+    sudo "$p" trim little -6250 --seconds 10
+    sudo "$p" trim big -6250 --seconds 10
+    sudo "$p" trim cci -6250 --seconds 10
+    sudo "$p" trim gpu -6250 --seconds 10
+    sudo "$p" vcore 2 --seconds 10
+
+The offset is in microvolts. The kernel accepts zero through −25000 in
+6250 µV steps. Only the first negative step has short on-device test
+coverage. The CPU and CCI floor is 650 mV and the GPU floor is 625 mV.
+The reported selector is a PMIC setting. It can remain visible while the
+GPU is powered down.
+
+The CPU interconnect (CCI) and the A55 cluster share VPROC2. Each sets its
+own minimum voltage. The higher request wins. At 945 MHz, for example,
+the CCI requested 762500 µV with one step of trim. With the A55 cores
+at 1287 MHz, the shared selector stayed at 787500 µV. The tool reports
+both values. To clear only the CCI offset, run the following command.
+
+    sudo "$p" trim cci 0
+
+VCORE is the shared memory and multimedia supply. Gear 3 keeps the boot
+floor of 725 mV. Gear 2 switches the multimedia clocks to their next
+supported step before allowing the rail to drop. Either the fastest DRAM
+rate or a multimedia clock request can raise it again. The voltage for
+gear 2 depends on the chip's factory bin.
+
+## Reset and recovery
+
+    sudo "$p" reset
+    sudo "$p" show
+
+Check for four zero trims, VCORE floor 3 and DRAM request auto. A timed
+trial can last 1 to 3600 seconds. The tool serializes writers and restores
+the previous request on normal completion, Ctrl+C, hangup or termination.
+It leaves a setting alone if another writer has changed it. A forced kill
+or kernel hang prevents cleanup. Reset or reboot before another trial.
+
+## What the handset tests cover
+
+| Domain | Setting | Nominal selector | With −6250 µV |
+| --- | ---: | ---: | ---: |
+| Cortex-A55 | 1287 MHz | 787500 µV | 781250 µV |
+| Cortex-A77 | 1526 MHz | 793750 µV | 787500 µV |
+| CCI with A55 at minimum | 1030 MHz | 793750 µV | 787500 µV |
+| Mali-G77 | 614 MHz | 650000 µV | 643750 µV |
+
+On diagnostic build 169, both clusters completed 16 frequency steps in
+each direction. All 64 CCI readings matched their required operating
+points within PLL rounding. With the CCI offset active, the test checked
+all 16 CCI frequencies, the CCI request, the shared selector, the SRAM
+voltage gap and a 4 MiB memory pattern. The GPU reached all six operating
+points. Each offset survived a frequency change and reset to baseline.
+
+The DRAM test ran nine steps up and down at each VCORE floor. Each step
+matched three PHY readings and preserved a 16 MiB pattern. At gear 2 the
+PMIC reported 650 mV at 1534 through 3068 MT/s and 725 mV at 3733 MT/s.
+At gear 3 it stayed at 725 mV. A separate devfreq minimum of 3068 MT/s
+took priority over a request for 1866 MT/s. Removing that minimum restored
+1866 MT/s. Switching back to automatic mode restored the latest CPU request
+at both low and high CPU demand. The PHY sometimes held 2366 MT/s briefly
+during a downshift. The source of that transient is unconfirmed.
+
+The tests rejected nine invalid DRAM settings and eight invalid CCI
+offsets. A timer and a termination signal each restored the previous
+setting. These short checks cannot establish long-term stability.
+
+The cooling check temporarily lowered each passive threshold in turn.
+All eight CPU zones and both GPU zones activated their cooling device
+and returned to state zero. The test restored the 80 °C passive trips
+and left the 105 °C critical trips alone. This checks the cooling path
+without heating the handset to the trip points.
+
+Read the MP2650 input current and BQ28Z610 battery current separately.
+USB can supply power while the battery still discharges under load.
+The charger driver reports status, health, input voltage and current.
+It leaves charge limits under firmware control.
+
+## Repeat the CCI check
+
+Save your work and let the phone cool at idle. The test changes both CPU
+governors to userspace, briefly exercises the full frequency range and
+applies a single negative step to the CCI. Start at the default settings.
+Copy [check-cci.py](reno5pro/check-cci.py) to the phone and run it there.
+
+    sudo python3 -IB check-cci.py --exercise
+    sudo "$p" show
+
+The test restores schedutil and the zero offset on normal exit or a
+handled interruption. Reboot if it cannot finish cleanup.
+
+## Check factory calibration offline
+
+Run `python3 reno5pro/check-eem.py` from the project root on the build
+host. It needs the built board DTB, the kernel's device tree compiler and
+the private stock captures live.dtb, eem_freq and eem_status in .work/device.
+Keep those files local. The [checker](reno5pro/check-eem.py) prints no
+raw calibration words. The stock 2.6 GHz segment selects the L_HI design
+fields and the B_HI DC pair for the upper A77 bank. The lower A77 bank
+reports the combined voltages. All 48 board operating points and 64 bank
+percentages matched. All 48 stock selectors were monotonic within each
+domain and fell within the stock bounds. Live EEM INIT02 calibration and
+automatic per-chip voltage changes remain disabled.
+
+## Driver interfaces
+
+| Path under /sys | Values |
+| --- | --- |
+| class/devfreq/cci/device/dram_rate_mts | CPU bandwidth request in MT/s. Zero selects automatic scaling. |
+| class/devfreq/cci/device/voltage_offset_uv | CCI offset in µV |
+| class/devfreq/cci/device/voltage_vote_uv | CCI request before combining it with the A55 request, in µV |
+| class/devfreq/10012000.system-controller/cur_freq | Active PHY rate in transfers per second. Divide by one million for MT/s. |
+| class/devfreq/10012000.system-controller/device/vcore_min_gear | Shared rail floor, 2 or 3 |
+| class/devfreq/10012000.system-controller/device/vcore_now_uv | VCORE selector in µV |
+| devices/system/cpu/cpufreq/policy{0,4}/voltage_offset_uv | A55 and A77 offsets in µV |
+| class/devfreq/13000000.gpu/device/voltage_offset_uv | GPU offset in µV |
+
+Each offset has a sibling `voltage_now_uv` file. Separate reads can span a
+frequency change. The [tool](reno5pro/voltage.py) retries when it detects
+one during a sample.

@@ -45,9 +45,9 @@ Android was restored and the boot partition hash matched after both runs.
 | --- | --- | --- |
 | Boot, memory and chip ID | Works | LK starts Linux. All eight CPUs come online. Linux sees 12 GiB of RAM and detects the MT6885 family. Bash, uname and dmesg run from the initramfs. |
 | CPU | Works | All eight cores entered PSCI idle. The four A55s scaled from 500 to 2000 MHz and the four A77s from 730 to 2600 MHz. Both reached their maximums under schedutil with one worker pinned to each core. |
-| CPU interconnect (CCI) | Works | The CCI tracked both cluster votes across 520 to 1540 MHz. All 64 samples per boot matched the expected clocks and four supply selectors. |
+| CPU interconnect (CCI) | Works | The CCI tracked both cluster votes across 520 to 1540 MHz. Build 169 also passed a [one-step CCI undervolt](power.md#what-the-handset-tests-cover) at all 16 operating points. The shared supply followed the higher of the A55 and CCI requests. |
 | PMIF and MT6315 | Works in timed tests | SPMI channel 2 controls the CPU and CCI on USID 6 and the GPU on USID 7. All CPU selector checks passed. GPU settings changed from 625 to 750 mV and back. |
-| DRAM and EMI | Works in timed tests | The PHY tracked all five requested rates in nine steps, each with a 16 MiB memory check. Raising either CPU cluster drove DRAM from 1534 to 3733 MT/s and back. VCORE remains at the 725 mV boot setting. |
+| DRAM and EMI | Works in timed tests | Build 169 exercised all five [manual rates](power.md) in both directions at each VCORE floor and checked a 16 MiB pattern after every step. Raising either CPU cluster drove DRAM from 1534 to 3733 MT/s and back. The optional [VCORE gear 2](power.md) reached 650 mV on this phone and rose to 725 mV at 3733 MT/s. |
 | Suspend | Partial | Device suspend and an RTC wake from suspend-to-idle after 4091 ms on IRQ 236 passed on boot 61. Deep sleep is unverified on this branch. |
 | Display | Works | DRM v2 drives the 1080 × 2400 console and Denial. Boot 126 measured 60.22 and 90.28 Hz vblank. The owner confirmed smooth wake and direct mode changes without tearing. A full modeset briefly blanks the panel. Brightness read back as 400 and 640 on boot 61. |
 | Touch and volume keys | Works | Samsung S6SY792 touch and both volume keys delivered events on boot 28. The power key toggled the Denial screen and the user verified wake. |
@@ -55,12 +55,12 @@ Android was restored and the boot partition hash matched after both runs.
 | MDP and video power | Works in timed tests | MDP shuts off at idle and wakes on demand. Both decoder and both encoder clock controllers and all four video SMI larbs passed three runtime PM cycles each on boots 61, 62 and 68. The MDP protection timeouts did not recur. |
 | Clocks and interconnect | Partial | Both GCE mailboxes, two SMI commons and six local arbiters bind. The four codec clocks and four codec arbiters each completed three runtime PM cycles. GCE-M command execution and sustained bandwidth remain unverified. |
 | Hardware JPEG | Works in diagnostics | Boots 77 and 153 each completed two V4L2 round trips at 128 × 128 with opposite luma patterns. |
-| [H.264 and HEVC encoding](video.md) | Partial | On build 156, VENC0 encoded 366 pictures per codec from 320 × 256 NV12. Independent software decoding reproduced both patterns. Only all-intra Baseline and Main modes have been tested. Release 11 omits this path. |
+| [H.264 and HEVC encoding](video.md) | Partial | On build 156, VENC0 encoded 366 pictures per codec from 320 × 256 NV12. Independent software decoding reproduced both patterns. Only all-intra Baseline and Main modes have been tested. Releases 11 and 12 omit this path. |
 | H.264, HEVC and VP9 decoding | No hardware frames yet | On build 153, the service opened all three decoder sessions, parsed each 8-bit header and closed cleanly. Decoded pixels still need hardware completion and independent checks. |
 | UFS | Works | The ext4 userdata root grew to 220 GiB. The account and display settings survived reboot. |
 | USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. USB ECM carried a live shell and data. OTG host mode remains unverified. |
 | Pinctrl, GPIO and I²C | Partial | Nine AP adapters and all four wrapper clock controllers bind. The touchscreen, battery gauge and AW8697 communicate. AP I²C1 stays off for the sensor hub. I²C10–13 have no confirmed board wiring. |
-| Battery and thermals | Partial | Gauge current, voltage, temperature, MP2650 status and limits, LVTS readings and cooling maps are present. Sustained load and charge control need validation. |
+| Battery and thermals | Partial | The gauge reports pack current, voltage and temperature. The MP2650 reports input voltage, current and health. All ten CPU and GPU zones activated and released cooling in a passive trip test. Sustained load and charge control need validation. |
 | Speaker and microphone | Working in Denial | The listener approved the music profile on boot 131. On boot 132 the EQ and limiter loaded automatically. The TFA9874 bottom speaker and MT6359 main mic ran together at 48 kHz. Both stereo test tones reached the mic through the mono speaker. [Repeat the check](phonewave.md#check-the-speaker-and-microphone). |
 | Other audio paths | Unverified | Voice calls work. The individual earpiece, secondary mic and wired headset routes need separate tests. |
 | Torch | Works | The owner confirmed light output on the handset. |
@@ -80,6 +80,15 @@ Android was restored and the boot partition hash matched after both runs.
 | Fingerprint | Deferred | No functional test on this kernel. |
 
 ## Interpreting power results
+
+During Droidloom startup on diagnostic build 164, CPU 0 repeatedly handled
+storage interrupts while a frequency change was running on the 26 MHz
+reference. GPU jobs timed out while their interrupt thread waited. The
+clock driver now parks one PLL at a time and masks local interrupts only
+around register writes, verification and PLL settling. Two starts on
+build 166 and one each on builds 167, 168 and 169 completed without the
+previous GPU timeouts. Builds 167 and 169 passed 75-second capacity and
+timer checks with zero RCU stalls or kernel oopses. The earlier full freezes have separate histories.
 
 **Droidloom startup lockup fixed in Gen4m.** On diagnostic image 143,
 a GICv3 pseudo-NMI reached the stalled CPU 6. Android was configuring
@@ -141,11 +150,11 @@ unmeasured. See [power and performance references](references.md#power-and-perfo
 LK places the kernel at 0x40080000, which produces a nonfatal alignment
 warning. The CPU tests used MT6885T sign-off voltages from 650 to 1000 mV.
 SRAM stayed 100 to 200 mV above the corresponding processor supply at the
-sampled points. These are regulator settings. Per-die EEM optimization,
-sustained thermal behavior and battery life remain untested. Deep sleep,
-lower VCORE operation and charger control remain incomplete. The gauge
-and USB voltage readings alone cannot establish charging. Use short,
-attended tests until the thermal and charging paths have been validated.
+sampled points. The [power tests](power.md) also verified a temporary
+6250 µV reduction on each CPU cluster, the CCI and the GPU. These readings are
+programmed selectors. Per-die EEM tuning, sustained thermal behavior and
+battery life remain unverified. Deep sleep and charger control remain
+incomplete. Check battery current and charge over time to assess charging.
 
 ## Boot and display measurements
 

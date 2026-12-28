@@ -4,7 +4,7 @@
 
 The phone encoded **732 pictures on diagnostic build 156**. The two VENC0
 modes each accept one tightly packed 320 × 256 NV12 picture per buffer and
-produce an Annex B stream of keyframes. Release 11 omits these diagnostics.
+produce an Annex B stream of keyframes. Releases 11 and 12 omit these diagnostics.
 There is no automatic acceleration for Android apps, camera recording or
 Linux playback from this work yet.
 
