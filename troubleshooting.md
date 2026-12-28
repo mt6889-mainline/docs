@@ -63,10 +63,10 @@ idle transition that needs verification.
   results. No DHCP lease is expected from the passive test.
 - **Bluetooth** — An HCI version response verifies local communication.
   Pairing and audio require separate user-space tests.
-- **Video** — Check for DMA test failure before looking for the daemon.
-  PID 1 skips service startup after a failed buffer test. Use the
-  [codec checks](validation.md#check-jpeg-and-h264-separately) to distinguish
-  a failed H.264 session from a successful JPEG round trip.
+- **Video** — Check VCU DMA before starting the service. Check VENC0
+  firmware separately if the first frame fails. A missing or mismatched
+  rate-control file prevents encoding. [Run the codec checks](video.md)
+  to isolate JPEG, encoder output and decoder header parsing.
 - **Sensors** — Look for `mt6885-nanohub` among the IIO device names.
   An MT6360 ADC is a different device. Review the [units and calibration](Documentation/iio/mt6885-nanohub.rst)
   before interpreting magnetic field or illumination values.

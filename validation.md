@@ -281,25 +281,21 @@ check. This procedure never joins a network or pairs a device.
 
 ### Check JPEG and H.264 separately
 
-The general checker does **not** establish that H.264 works. Inspect the
-video-specific messages as well. These commands read the saved boot 77 log.
+Use the [hardware video procedure](video.md) to test the individual engines.
+A successful boot, a list of supported formats or smooth playback alone
+cannot establish which video engine processed the frames.
 
-```bash
-python3 "$T/check-boot.py" --require-arch --require-kms out/boot-77.log
-grep -E 'VCU DMA|mtk-vcu:|mtk-vcu-test:|JPEG hardware round-trip' out/boot-77.log
-```
-
-| Stage | Boot 77 observation | Meaning |
+| Build | Observation | What it establishes |
 | --- | --- | --- |
-| VCU DMA | Allocation, alias and bounds checks passed | Work buffers were accessible |
-| Service | Both format tables included H.264 | The ARM32 service answered discovery requests |
-| H.264 | Both opens returned `-EIO` | No session reached frame submission |
-| JPEG | Two 128 × 128 round trips, luma 48/208 and 208/48 | The separate V4L2 JPEG path encoded and decoded both patterns |
+| 77 | Both H.264 opens returned `-EIO`. JPEG completed two round trips. | Historical failure during service setup. Later builds opened these sessions. |
+| 153 | VCU DMA checks and two JPEG round trips passed. H.264, HEVC and VP9 headers parsed. | The service can read 320 × 256 sequence information. The first VENC0 frame still stalled. |
+| 154 | H.264 produced complete keyframes after loading the rate-control firmware. | A software decoder recovered the input patterns. |
+| 156 | Each codec produced 2 smoke-test pictures, 300 in one run and 64 while a second client used the other codec. | All 732 frames matched. VENC0 returned to runtime suspend. |
+| Host checks for 157 | Five cycles exercised all three decoder headers and both encoder job inspections. | Buffer validation and service integration only. No hardware decode result. |
 
-The general result for boot 77 was 97 passes and four skips. To claim
-H.264 support, check actual encoded output in an independent decoder and
-compare decoded frames with a known input. A successful session open alone
-would still leave those checks outstanding.
+Keep the H.264 and HEVC streams separate. Check frame count, picture type,
+size, luma and chroma in an independent decoder. Hardware **decoding**
+requires its own output buffers and comparison with a software reference.
 
 ## Observations during a boot
 

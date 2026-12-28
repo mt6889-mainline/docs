@@ -50,8 +50,9 @@ The board sources live in `arch/arm64/boot/dts/mediatek/`.
 
 The LK handoff selects the combined tree when both `CONFIG_MTK_COMBO` and
 `CONFIG_VIDEO_MEDIATEK_JPEG` are built in. The normal Phonewave build keeps
-the radio tree. The video fragment enables DMA and scratch page tests and
-inspects command lists without submitting them to the hardware.
+the radio tree. The video fragment adds a VCU service test and an independent
+V4L2 memory-to-memory encoder. Only the encoder programs VENC0. The VCU
+command inspector never submits the service's register lists.
 
 ## Firmware handoff
 
@@ -110,12 +111,17 @@ See [display details](display-port.md) for registers and mode checks.
 
 ## Media, connectivity and sensors
 
-- **Media** — `drivers/media/platform/mediatek/jpeg/` provides the V4L2 JPEG
-  engines. The separate `mtk-vcu*.c` files handle service messages, work
-  buffers, command lists and session tests. PID 1 runs the DMA check before
-  starting the 32-bit `vpud` so only one client owns `/dev/vcu` at a time.
-  [Video evidence](validation.md#check-jpeg-and-h264-separately) distinguishes
-  format discovery from a successful session and a completed frame.
+- **JPEG** — `drivers/media/platform/mediatek/jpeg/` provides the V4L2 JPEG engines.
+- **VCU** — The `mtk-vcu*.c` files handle service messages, DMA buffers and
+  diagnostic sessions. Run the DMA test before the ARM32 service claims
+  `/dev/vcu`. The probe inspects encoder jobs without mapping hardware
+  registers into the service. Decoder sequence headers describe an MT21S
+  allocation. Frame processing still needs both decoder stages.
+- **VENC0** — `mt6885-venc-v4l2.c` negotiates NV12 and H.264 or HEVC per
+  file handle. `mt6885-venc-hw.c` verifies the codec's rate-control firmware,
+  sets up the kernel-owned DMA workspace, programs both register banks and
+  checks the output before returning it to the caller. The [hardware video
+  tests](video.md) exercise this path without the ARM32 service.
 - **Radios** — Under `drivers/misc/mediatek/connectivity/`, `conninfra` and
   `connfem` provide shared infrastructure and board configuration. Gen4m
   uses the integrated AXI path in `wlan_drv_gen4m`. Bluetooth uses `bt/`

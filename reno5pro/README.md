@@ -13,7 +13,9 @@ Only `test.sh` and `restore.sh` write the handset boot partition.
 | [backup.sh](backup.sh) | Save and verify the installed boot partition, serial and live FDT once | Reads rooted Android |
 | [sensor-calibration.sh](sensor-calibration.sh) | Read and verify the factory light, accelerometer and gyro words twice | Reads rooted Android |
 | [radio-firmware.py](radio-firmware.py) | `collect` stores a radio manifest and handset files. `install` stages verified copies into the ramdisk. | Android during collection |
-| [vcu-tools.py](vcu-tools.py) | `collect` resolves the running ARM32 video service's ELF dependencies. `install` verifies and stages the runtime. | Android during collection |
+| [vcu-tools.py](vcu-tools.py) | Collect and verify ARM32 service dependencies. Use `install --firmware-only` for the two VENC0 firmware files. | Android during collection |
+| [video-tools.sh](video-tools.sh) | Stage the [video diagnostics](../video.md) with matching kernel headers, service files and test binaries. | Local |
+| [check-venc.py](check-venc.py) | Decode H.264 or HEVC with FFmpeg and compare every picture with the patterns or a supplied NV12 file. | Local |
 | [phone-tools.py](phone-tools.py) | Cache the Termux shell, commands and linker for `test` and `shell` | Reads Android for missing files |
 | [build.sh](build.sh) | Configure, compile, check handoff, package, sign and hash a target | Local for prepared Arch targets |
 | [check-handoff.sh](check-handoff.sh) | Test kernel FDT conversion using `RENO_DISPLAY` and the saved Android tree | Local |
@@ -50,6 +52,8 @@ The tools below run in the earlier test ramdisk.
 | [test-jpeg.c](test-jpeg.c) | Encode and decode two synthetic V4L2 JPEG frames |
 | [test-vcu-dma.c](test-vcu-dma.c) | Verify VCU work buffers before the service claims the device |
 
-PID 1 schedules the test binaries. Manually starting another instance can
-compete with the scheduled run or change the number of results in the log.
+PID 1 schedules the timed checks above. Starting a second copy can
+interfere with those results. Run [test-venc.c](test-venc.c) manually
+with stdout redirected to a file. The Phonewave-only [vcu-probe.sh](vcu-probe.sh)
+checks fresh kernel messages for each private service session.
 The C files are compiled for the phone during the build.

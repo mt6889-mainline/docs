@@ -54,9 +54,9 @@ Android was restored and the boot partition hash matched after both runs.
 | GPU | Works in Denial | Panfrost G77 completed WRITE_VALUE jobs across runtime suspend. The clock and voltage changed between 350 MHz at 625 mV and 836 MHz at 750 mV. PanVK enumerated Mali-G77 MC9. Denial rendered at least 100 Vulkan frames with the G77 model correction. |
 | MDP and video power | Works in timed tests | MDP shuts off at idle and wakes on demand. Both decoder and both encoder clock controllers and all four video SMI larbs passed three runtime PM cycles each on boots 61, 62 and 68. The MDP protection timeouts did not recur. |
 | Clocks and interconnect | Partial | Both GCE mailboxes, two SMI commons and six local arbiters bind. The four codec clocks and four codec arbiters each completed three runtime PM cycles. GCE-M command execution and sustained bandwidth remain unverified. |
-| Hardware JPEG | Works in timed tests | On boot 77 the V4L2 encoder and decoder completed two 128 × 128 round trips with opposite luma patterns. |
-| H.264 video | Failing | On boot 77 the VCU passed DMA checks and reported H.264 in both format tables. Both session opens failed with -EIO before a frame could be submitted. |
-| VP9 hardware decoding | Unverified | Video playback alone does not identify the decoder in use. |
+| Hardware JPEG | Works in diagnostics | Boots 77 and 153 each completed two V4L2 round trips at 128 × 128 with opposite luma patterns. |
+| [H.264 and HEVC encoding](video.md) | Partial | On build 156, VENC0 encoded 366 pictures per codec from 320 × 256 NV12. Independent software decoding reproduced both patterns. Only all-intra Baseline and Main modes have been tested. Release 11 omits this path. |
+| H.264, HEVC and VP9 decoding | No hardware frames yet | On build 153, the service opened all three decoder sessions, parsed each 8-bit header and closed cleanly. Decoded pixels still need hardware completion and independent checks. |
 | UFS | Works | The ext4 userdata root grew to 220 GiB. The account and display settings survived reboot. |
 | USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. USB ECM carried a live shell and data. OTG host mode remains unverified. |
 | Pinctrl, GPIO and I²C | Partial | Nine AP adapters and all four wrapper clock controllers bind. The touchscreen, battery gauge and AW8697 communicate. AP I²C1 stays off for the sensor hub. I²C10–13 have no confirmed board wiring. |

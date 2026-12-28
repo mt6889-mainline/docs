@@ -101,8 +101,11 @@ independently. Both shell variants use the fixed-mode display driver.
 
 For a Phonewave build with both radios and video diagnostics, prefix the
 usual `phonewave.sh` invocation with `RENO_VIDEO=1`. This adds the codec
-nodes and kernel tests. The private ARM32 service must be staged separately
-for the session tests. The regular release build omits these diagnostics.
+nodes, VCU diagnostics and VENC0. The boot image includes two private
+rate-control firmware files from the verified handset cache. Only the
+session probes require a separately staged ARM32 service. The normal
+release build omits these diagnostics. See [Hardware video](video.md)
+for the staging and stream checks.
 
 ## Collect profile-specific inputs
 
@@ -113,7 +116,7 @@ Android system running. Keep all handset files and resulting images private.
 | --- | --- | --- |
 | v2 variants, optional | `bash "$T/sensor-calibration.sh"` | 28 bytes of light, accelerometer and gyro offsets plus a serial check. The hub can use defaults. |
 | `arch-radios-test` | `python3 "$T/radio-firmware.py" collect` | Firmware, board settings, WLAN calibration and the controller address in `.work/device/radio-firmware/` |
-| `arch-video-test` | `python3 "$T/vcu-tools.py" collect` | Android's running `vpud`, its ARM32 linker and libraries in `.work/device/vpud-runtime/`. Confirm `vpud` is running first. |
+| `arch-video-test` or Phonewave with `RENO_VIDEO=1` | `python3 "$T/vcu-tools.py" collect` | Android's running `vpud`, ARM32 linker and libraries in `.work/device/vpud-runtime/`. The encoder firmware comes from the cached `libvcodecdrv.so`. |
 | `test` and `shell` | `python3 "$T/phone-tools.py"` | Termux commands, AArch64 linker and libraries in `.work/phone-tools/`. The build also runs this helper and uses the host vt100 terminfo entry. |
 
 Check the selected cache with `(cd .work/device/radio-firmware && sha256sum -c SHA256SUMS)`
