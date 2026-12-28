@@ -206,6 +206,21 @@ connection is available and save stdout on the host.
 
     python3 check-cpu.py --seconds 75
 
+For release 11 or a kernel with commit `28d819a54`, also check the CPU map.
+
+    python3 check-cpu.py --check-capacity --seconds 3
+
+The CPH2201 firmware tree assigns per-MHz weights of 284 to the A55s
+and 1024 to the A77s. Linux scales them by the maximum frequency of each
+policy. At 2.0 and 2.6 GHz the expected capacities are 218 for CPUs 0–3
+and 1024 for CPUs 4–7. The check uses hardware maxima so thermal limits
+can vary while it runs. The old tree reported 1024 for every core.
+
+On diagnostic image 147, Telegram's render thread moved to the A77s
+during scrolling with all eight CPUs allowed. Both policies remained on
+`schedutil`. The kernel reported zero RCU stalls and zero oopses over
+53 minutes including a Droidloom restart.
+
 Each sample includes uptime, current frequencies, transition counters,
 the hottest named CPU sensor on each cluster in millidegrees Celsius,
 RCU stall and kernel oops counts, frequency limits and the eight timer

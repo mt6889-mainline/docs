@@ -9,9 +9,11 @@ ramdisk, original DT table and device-specific EROFS filesystem. LK reads
 the v2 boot header. No separate init_boot partition exists. The phone
 mounts an ext4 root of about 220 GiB and EROFS at /usr/lib/modules.
 
-The local `out/boot-cph2201-10.img` release includes the Gen4m fix for
-[Droidloom startup stalls](hardware.md#interpreting-power-results). Its
-kernel matches diagnostic image 146 byte for byte. It starts Denial locked and retries
+The local `out/boot-cph2201-11.img` release includes the Gen4m fix for
+[Droidloom startup stalls](hardware.md#interpreting-power-results) and the
+[CPU capacity map](validation.md#watch-cpu-activity-on-phonewave) in
+`28d819a54`. Its kernel matches diagnostic image 147 byte for byte.
+It starts Denial locked and retries
 radio setup when the modem is still starting. It retains the tuned bottom
 speaker, main microphone, corrected 60 and 90 Hz timings and Droidloom support.
 The first display configuration uses scale 2. Existing user settings can
@@ -89,8 +91,10 @@ run the following and open Android Settings.
     systemctl is-active mesa-g77-droidloom.service
     droidloomctl status
 
-On the test image Android reported ready and Settings responded after
-a Droidloom restart. This check covers startup and graphics only.
+On release 11 the owner confirmed Android apps opened after a reboot.
+If the runtime is stopped, run `droidloomctl start` and `droidloomctl wait`
+from a terminal in the normal Denial session. See the [Android driver
+checks](mesa-g77/android/README.md) for media playback and frame timing.
 
 The USB network gives the phone 10.77.71.2 and the computer 10.77.71.1.
 A working USB link alone does not provide internet. The release boot
