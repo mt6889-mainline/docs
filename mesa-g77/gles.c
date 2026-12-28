@@ -37,7 +37,11 @@ static GLuint compile(GLenum type, const char *src) {
 
 int main(int argc, char **argv) {
     int offline = argc == 2 && !strcmp(argv[1], "--record-only");
+#ifdef __ANDROID__
+    EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+#else
     EGLDisplay d = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, NULL, NULL);
+#endif
     CHECK(eglInitialize(d, NULL, NULL));
     CHECK(eglBindAPI(API));
     EGLint attrs[] = {EGL_RENDERABLE_TYPE, RENDERABLE, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,

@@ -135,6 +135,16 @@ int main(int argc, char **argv) {
                                       .queueCreateInfoCount = 1,
                                       .pQueueCreateInfos = &qci};
     VK(vkCreateDevice(gpu, &device_info, NULL, &dev));
+#ifdef __ANDROID__
+    /* Android's loader exports only the entry points in the NDK API level. */
+    PFN_vkCmdPushDescriptorSet vkCmdPushDescriptorSet =
+        (PFN_vkCmdPushDescriptorSet)vkGetDeviceProcAddr(dev, "vkCmdPushDescriptorSet");
+    PFN_vkCmdBindIndexBuffer2 vkCmdBindIndexBuffer2 =
+        (PFN_vkCmdBindIndexBuffer2)vkGetDeviceProcAddr(dev, "vkCmdBindIndexBuffer2");
+    PFN_vkCopyImageToMemory vkCopyImageToMemory =
+        (PFN_vkCopyImageToMemory)vkGetDeviceProcAddr(dev, "vkCopyImageToMemory");
+    CHECK(vkCmdPushDescriptorSet && vkCmdBindIndexBuffer2 && vkCopyImageToMemory);
+#endif
     VkQueue queue;
     vkGetDeviceQueue(dev, family, 0, &queue);
     VkCommandPool pool;
@@ -388,7 +398,10 @@ int main(int argc, char **argv) {
     vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
                          VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &host, 0, NULL, 0, NULL);
     VK(vkEndCommandBuffer(cb));
-    if (!offline) {
+    /* Replay the same recorded jobs. Each pass must produce fresh output. */
+    for (unsigned pass = 0; !offline && pass < 3; ++pass) {
+        memset(mapped, 0, 64);
+        memset((char *)mapped + 256, 0, 4096 - 256);
         VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         VkFence fence;
         VK(vkCreateFence(dev, &fi, NULL, &fence));
