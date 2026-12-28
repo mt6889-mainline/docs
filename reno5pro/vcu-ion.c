@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/mtk-vcu.h>
+#include <linux/videodev2.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -96,9 +97,9 @@ static struct mtk_vcu_test_buffer fixtures[4] = {
 	[0 ... 3] = { .fd = -1 },
 };
 
-static int register_fixture(unsigned int role, const char *path)
+static int register_fixture(unsigned int role, const char *path, uint32_t fourcc)
 {
-	struct mtk_vcu_test_buffer buf = { .mem.len = 65536, .role = role };
+	struct mtk_vcu_test_buffer buf = { .mem.len = 65536, .role = role, .fourcc = fourcc };
 	int ret;
 
 	if (role == MTK_VCU_TEST_LUMA || role == MTK_VCU_TEST_CHROMA)
@@ -158,13 +159,26 @@ __attribute__((constructor)) static void prepare_fixtures(void)
 {
 	if (!getenv("VCU_TEST_HEADERS"))
 		return;
-	int ret = register_fixture(MTK_VCU_TEST_INPUT, "/vendor/etc/vcu-test.264");
-	if (!ret)
-		ret = register_fixture(MTK_VCU_TEST_OUTPUT, NULL);
-	if (!ret && getenv("VCU_INSPECT_NV12")) {
-		ret = register_fixture(MTK_VCU_TEST_LUMA, NULL);
+	const char *codec = getenv("VCU_TEST_CODEC");
+	const char *input = "/vendor/etc/vcu-test.264";
+	uint32_t fourcc = 0;
+
+	if (codec && !strcmp(codec, "hevc")) {
+		input = "/vendor/etc/vcu-test.hevc";
+		fourcc = V4L2_PIX_FMT_HEVC;
+	} else if (codec && !strcmp(codec, "vp9")) {
+		input = "/vendor/etc/vcu-test.vp9";
+		fourcc = V4L2_PIX_FMT_VP9;
+	} else if (codec && strcmp(codec, "h264")) {
+		_exit(1);
+	}
+	int ret = register_fixture(MTK_VCU_TEST_INPUT, input, fourcc);
+	if (!ret && fourcc != V4L2_PIX_FMT_VP9)
+		ret = register_fixture(MTK_VCU_TEST_OUTPUT, NULL, 0);
+	if (!ret && !fourcc && getenv("VCU_INSPECT_NV12")) {
+		ret = register_fixture(MTK_VCU_TEST_LUMA, NULL, 0);
 		if (!ret)
-			ret = register_fixture(MTK_VCU_TEST_CHROMA, NULL);
+			ret = register_fixture(MTK_VCU_TEST_CHROMA, NULL, 0);
 	}
 	if (ret) {
 		fprintf(stderr, "VCU test setup failed (%d)\n", ret);

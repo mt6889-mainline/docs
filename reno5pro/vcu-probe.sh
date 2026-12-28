@@ -8,6 +8,11 @@ cd "$(dirname "$0")"
 grep -aq 'oppo,cph2201' /proc/device-tree/compatible
 grep -aq 'mediatek,mt6885' /proc/device-tree/compatible
 [[ $(stat -c %s vendor/etc/vcu-model) == 1024 ]]
+case ${VCU_TEST_CODEC:-h264} in
+    h264) ;;
+    hevc|vp9) [[ ${VCU_INSPECT_NV12:-0} == 0 && -s vendor/etc/vcu-test.$VCU_TEST_CODEC ]] ;;
+    *) echo 'VCU_TEST_CODEC must be h264, hevc or vp9' >&2; exit 2 ;;
+esac
 unshare --mount --propagation private bash -seu <<'PROBE'
 mkdir -p dev/socket proc sys/firmware/devicetree/base
 for node in vcu null zero urandom random; do
@@ -39,6 +44,7 @@ def enter():
 service = subprocess.Popen(['/vendor/bin/vpud'], preexec_fn=enter, env={
     'ANDROID_ROOT': '/system', 'PATH': '/vendor/bin:/system/bin',
     'LD_PRELOAD': '/vendor/lib/libvcu-ion.so', 'VCU_TEST_HEADERS': '1',
+    'VCU_TEST_CODEC': os.getenv('VCU_TEST_CODEC', 'h264'),
     **({'VCU_INSPECT_NV12': '1'} if os.getenv('VCU_INSPECT_NV12') == '1' else {}),
 })
 try:
