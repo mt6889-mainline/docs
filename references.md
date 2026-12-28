@@ -85,8 +85,8 @@ against Android's per-bank tables before changing OPP voltages.
 * Xaga 55269bafbc7f and 72eedc9cc941 cover AW8697 force feedback and
   auto-braking. OPPO uses 9-005a, reset GPIO 110, IRQ GPIO 8 and actuator
   ID 832. Verify the OPPO waveform and tuning before playback. Stock
-  LED class exposes LCD brightness and vibration only. Do not assume
-  the MT6360 RGB sinks connect to a physical notification light.
+  LED class exposes LCD brightness and vibration only. The owner
+  confirmed this handset has no notification LED.
 * Xaga af1f16b0bd33, 6c79beb031cd and 95a3a2741457 address TFA98xx
   controls, MTKAIF mic pin lifetime and TDM. The OPPO 20255 board tree
   identifies I²S3 and reset GPIO111. Revision 0x0c74 at 6-0034 identifies

@@ -56,17 +56,19 @@ Android was restored and the boot partition hash matched after both runs.
 | Clocks and interconnect | Partial | Both GCE mailboxes, two SMI commons and six local arbiters bind. The four codec clocks and four codec arbiters each completed three runtime PM cycles. GCE-M command execution and sustained bandwidth remain unverified. |
 | Hardware JPEG | Works in timed tests | On boot 77 the V4L2 encoder and decoder completed two 128 × 128 round trips with opposite luma patterns. |
 | H.264 video | Failing | On boot 77 the VCU passed DMA checks and reported H.264 in both format tables. Both session opens failed with -EIO before a frame could be submitted. |
+| VP9 hardware decoding | Unverified | Video playback alone does not identify the decoder in use. |
 | UFS | Works | The ext4 userdata root grew to 220 GiB. The account and display settings survived reboot. |
 | USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. USB ECM carried a live shell and data. OTG host mode remains unverified. |
 | Pinctrl, GPIO and I²C | Partial | Nine AP adapters and all four wrapper clock controllers bind. The touchscreen, battery gauge and AW8697 communicate. AP I²C1 stays off for the sensor hub. I²C10–13 have no confirmed board wiring. |
 | Battery and thermals | Partial | Gauge current, voltage, temperature, MP2650 status and limits, LVTS readings and cooling maps are present. Sustained load and charge control need validation. |
 | Speaker and microphone | Working in Denial | The listener approved the music profile on boot 131. On boot 132 the EQ and limiter loaded automatically. The TFA9874 bottom speaker and MT6359 main mic ran together at 48 kHz. Both stereo test tones reached the mic through the mono speaker. [Repeat the check](phonewave.md#check-the-speaker-and-microphone). |
-| Other audio paths | Unverified | Call routing, earpiece, secondary mic and external headsets need separate tests. |
-| Torch and notification light | Unverified | Two MT6360 flash channels registered at brightness zero. Neither has a confirmed light output. A physical notification LED is unconfirmed. |
+| Other audio paths | Unverified | Voice calls work. The individual earpiece, secondary mic and wired headset routes need separate tests. |
+| Torch | Works | The owner confirmed light output on the handset. |
+| Notification LED | Absent | The owner confirmed the handset has no notification LED. |
 | Vibration | Failing | On I²C9 the AW8697 identified itself, verified RAM contents and returned state 0x7 for an 80 ms request. No pulse was felt on boot 94. |
 | Wi-Fi | Working | Gen4m received beacons in both bands. On boot 98 the installed system used wlan1 as its internet route and pacman downloaded repository databases. |
 | Radio power management | Partial | On boots 85 and 86, the test changed and restored the nl80211 power-save setting on each interface cycle. No AHB RX sleep protection errors appeared. Connected suspend and actual power draw remain untested. |
-| Bluetooth | Partial | On boot 86 hci0 returned its version, verified its factory address and reported LE features after an idle interval during a Wi-Fi scan. Pairing, data transfer and Bluetooth audio remain untested. |
+| Bluetooth audio | Works | The owner confirmed audio playback. On boot 86 hci0 also reported LE features during a Wi-Fi scan. Bluetooth file transfer remains untested. |
 | Accelerometer and gyroscope | Works on demand | The LK-staged SCP runs NanoHub. The BMI160 returned changing three-axis readings through IIO. The driver sent factory calibration for acceleration, gyro and light. Continuous streaming remains untested. |
 | Compass | Partial | The AKM09918 supplies changing magnetic field samples. The field magnitude needs investigation before using these readings for heading. |
 | Ambient light | Partial | The TCS3701 returned raw IIO readings of 712 and 1032 on boot 68. Lux conversion and automatic brightness are unverified. See the [NanoHub guide](Documentation/iio/mt6885-nanohub.rst) for units and calibration. |
@@ -74,7 +76,7 @@ Android was restored and the boot partition hash matched after both runs.
 | UART and SPI | Untested | No external loopback or peripheral transfer test. |
 | Camera capture | Working | All five modules streamed at about 30 fps and produced complete JPEGs on boot 122. [Camera results](camera.md) include the active modes and limits. |
 | Camera quality | Partial | Main autofocus works. Main, selfie and ultrawide are upright. Colour calibration, noise and fringing remain open. |
-| Cellular modem | Partial | The SIM registered on 4G without a radio restart on boots 138–140. [Radio setup and polling](phonewave.md#check-cellular-registration) now recover from an early rejection. Long-term stability, calls and data remain unverified. |
+| Cellular service | Works | The SIM registered on 4G without a radio restart on boots 138–140. The owner confirmed 5G, mobile data, voice calls and SMS. [Radio setup and polling](phonewave.md#check-cellular-registration) recover from an early rejection. VoLTE and long-term signal stability remain unverified. |
 | Fingerprint | Deferred | No functional test on this kernel. |
 
 ## Interpreting power results

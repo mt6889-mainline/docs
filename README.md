@@ -10,8 +10,8 @@ userdata. The earlier timed test images use a RAM-only shell.
 
 ## Hardware at a glance
 
-These results combine the timed tests with the installed Denial session
-through the image 146 restart tests. [See the test results](hardware.md)
+These results combine timed tests with the owner’s hands-on checks on
+the installed Denial system through release 11. [See the test results](hardware.md)
 for measurements and limits.
 
 ### 🟢 Working
@@ -23,6 +23,8 @@ for measurements and limits.
 - Touchscreen, power and volume keys, screen sleep and wake
 - [60 and 90 Hz display](display-port.md), console, Linux logos and brightness control
 - Wi-Fi internet access and repository downloads under Denial
+- SIM detection, automatic 4G registration, 5G, mobile data, voice calls and SMS
+- Bluetooth audio and the torch
 - Persistent UFS root, Denial lock screen at boot and Mali-G77 Vulkan rendering
 - [Bottom speaker and main microphone](phonewave.md#check-the-speaker-and-microphone) with automatic speaker EQ and peak limiting
 - Accelerometer and gyroscope readings on demand
@@ -34,12 +36,10 @@ for measurements and limits.
 | Component | What works | What remains |
 | --- | --- | --- |
 | Camera experience | Upright main, selfie and 0.6× views, main autofocus | Colour, noise, auxiliary app controls and 60 fps |
-| Cellular | Automatic radio retry, SIM detection and 4G registration at boot | Long-term signal stability, calls and mobile data |
 | Startup stability | Fixed a Gen4m Wi-Fi lockup during Droidloom startup. Four boots passed. | Verify long-term stability. Earlier freezes lack a backtrace from the affected CPU. |
 | System power | RTC wake from suspend-to-idle | Deep sleep and lower VCORE settings |
 | Battery and thermals | Battery and temperature readings | Charging control and sustained load tests |
-| Bluetooth | Controller responds and reports LE features | Pairing, data transfer and audio |
-| Other audio paths | Built-in media playback and recording work together | Call audio, earpiece and headset routing remain unverified |
+| Other audio paths | Built-in media playback and recording work together | Individual earpiece, secondary microphone and wired headset routes need separate checks |
 | USB | USB network, serial console and read-only storage | Writable transfers and OTG host mode |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
 | GPIO, pin control and I²C | Nine AP adapters, touch, volume keys, gauge and actuator transfers | Exercise remaining peripherals |
@@ -50,9 +50,10 @@ for measurements and limits.
 - **Vibration** produced no felt pulse on boot 94 despite the AW8697 playback response.
 - **H.264 encoding and decoding** both fail when opening a session.
 
-**Untested or unconfirmed** features include the torch, notification
-LED, proximity sensor, barometer, GPS, UART, SPI and fingerprint
-reader. The phone may lack a barometer or notification LED.
+**Unverified** features include VoLTE, VP9 hardware decoding, Bluetooth file
+transfer, proximity, GPS, UART, SPI and fingerprint. Long-term cellular
+stability needs more observation. Barometer presence remains uncertain.
+The handset has no notification LED.
 
 ## Documentation
 

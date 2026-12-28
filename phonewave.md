@@ -158,6 +158,8 @@ Check registration without placing a call or starting a data connection.
 
 Boots 138–140 reported `registered` and `4g` by 17 seconds with data off.
 Registration times depend on the network. These checks cover startup only.
+The owner separately confirmed 5G, mobile data, voice calls and SMS during
+normal use. The call transport is unconfirmed, so VoLTE remains unverified.
 
 ## Check the speaker and microphone
 
