@@ -76,3 +76,4 @@ cc=("$tools/aarch64-linux-android35-clang" -O2 -Wall -Wextra -Werror -I"$m/inclu
 "${cc[@]}" vulkan.c -o "$d/tests/vktest" -lvulkan
 "${cc[@]}" gles.c -o "$d/tests/gltest" -lEGL -lGLESv3
 "${cc[@]}" android/window.c -o "$d/tests/window" -lEGL -lGLESv3 -lmediandk -landroid -lvulkan
+"${cc[@]}" android/yv12.c -o "$d/tests/yvtest" -lEGL -landroid
