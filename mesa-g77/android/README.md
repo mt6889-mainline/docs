@@ -22,7 +22,7 @@ Build the separate Arch Linux ARM package from the project root with
 local unsigned package under `out/mesa-g77-droidloom`. Copy the package to
 the phone, save your Android work and run the following in that directory.
 
-    sudo pacman -U ./mesa-G77-droidloom-27.0.0_devel.20261228.2.g5be44a8d1e-1-aarch64.pkg.tar.zst
+    sudo pacman -U ./mesa-G77-droidloom-27.0.0_devel.20261228.3.gaabb0eefa2-1-aarch64.pkg.tar.zst
     sudo systemctl daemon-reload
     sudo systemctl restart droidloomd.service
     droidloomctl wait
@@ -54,7 +54,7 @@ over /etc/droidloom/cell.json for droidloomd. These paths apply inside Android.
 
 ## Android video and graphics checks
 
-The package pinned to `5be44a8d1e` includes the YV12 import fix in
+The package pinned to `aabb0eefa2` includes the YV12 import fix in
 `f57c1bf0851`. Minigbm gives Android YV12 a private format code. The EGL
 importer now uses the DRM YVU420 format with the supplied plane metadata.
 Before the fix, importing the video buffer could abort SurfaceFlinger.
@@ -71,8 +71,10 @@ shell mapper failed before pixel comparison on this system.
     env vendor.minigbm.allocator=dma_heap_images ./vktest --replay
     env vendor.minigbm.allocator=dma_heap_images ./window egl
     env vendor.minigbm.allocator=dma_heap_images ./window vk
+    env vendor.minigbm.allocator=dma_heap_images ./window vk2
+    env vendor.minigbm.allocator=dma_heap_images timeout 18 ./queues
 
-All five libraries matched the installed Arch package after a reboot.
+All five libraries matched the installed Arch package after restarting Droidloom.
 The tests passed YV12 imports at 576×1024 and 1024×576, RGBA and flexible
 YUV imports, GLES 3.1 readback, PanVK compute, repeated indexed draws,
 timestamps and host image copies. Each native window test compared every
@@ -84,12 +86,46 @@ samples. On the same A77, the median of five submission CPU medians went
 from 130.8 to 118.2 microseconds. The owner's earlier Wild Life run scored
 1,988 at 11.91 fps on `ca9b995ef7`. There is no new Wild Life score.
 
+## Android graphics queues
+
+Android HWUI uses one graphics queue for drawing and another for uploads.
+The earlier G77 driver exposed one queue. Droidloom selected OpenGL and
+forcing Skia Vulkan triggered an assertion during initialization.
+
+The Android G77 build now exposes two logical graphics queues. Each has
+its own pending submissions. Mesa serializes ready work on the same Job
+Manager stream so both queues share a fence chain and the tiler heap.
+Submissions without GPU jobs merge their wait fences before signaling.
+This change does not add a hardware engine or enable separate priorities.
+
+Leave `droidloomctl renderer automatic` selected. After a fresh Droidloom
+start, check `droidloomctl renderer` on the host. It should report Vulkan
+in automatic mode. In an Android shell, check a newly started app with
+
+    cmd gpu vkjson | grep queueCount
+    getprop ro.hwui.use_vulkan
+    getprop debug.hwui.renderer
+    dumpsys gfxinfo org.telegram.messenger | grep '^Pipeline='
+
+On the Reno the count was 2, the read-only property was true and the debug
+override was empty. Telegram reported `Pipeline=Skia (Vulkan)`. The owner
+confirmed smooth scrolling with the trial driver and again after rebooting
+release 11 with the installed package. The synthetic UI test sustained 90
+draw callbacks per second after warmup on a 90 Hz display. This measures
+callbacks inside the app.
+
+Ten runs of `queues` checked both property queries, distinct handles,
+bidirectional timeline and binary semaphore handoffs, empty submissions
+and 1,280 threaded GPU writes with queue idle and readback. The `vk2`
+window test alternated rendering and presentation between queues and
+checked all 24 frames through Android's image reader. To isolate a UI
+regression, run `droidloomctl renderer opengl` and restart the affected app.
+Return to automatic mode when finished.
+
 ## Telegram frame timing
 
-Keep Droidloom's renderer on automatic. It selected Skia OpenGL on this
-phone. A temporary forced Skia Vulkan launch aborted on Android's queue
-count check. The setting was cleared and Telegram relaunched successfully.
-Apps that use Vulkan directly can still select PanVK.
+The CPU scheduling comparison below predates the two-queue build and
+used Skia OpenGL.
 
 With a 90 Hz display and playback stopped, scroll the Telegram Settings
 list vertically. Compare the intervals between consecutive valid
