@@ -226,6 +226,27 @@ waits 21 seconds before reporting, and a backtrace request can hold up
 journal delivery for another ten seconds. The first message timestamp
 is later than the start of the fault.
 
+### Check Wi-Fi notifications during Android startup
+
+Use a kernel containing `07f0c69ad` or its equivalent. On the phone, with
+Gen4m active, run [check-wlan-notifier.sh](reno5pro/check-wlan-notifier.sh)
+as root. It creates a private network namespace and makes no changes to
+the host or Android interfaces. It needs Bash, util-linux and iproute2.
+
+    sudo bash check-wlan-notifier.sh
+
+Expect 64 IPv4 add/remove cycles on each virtual interface and zero RCU
+stalls or oopses. The script checks the counters before and after the
+cycles. Continue the CPU monitor for at least one stall interval and
+check the subsequent kernel journal. Also reboot with Wi-Fi and Droidloom
+enabled. Check that the host Wi-Fi link is up, Android acquires an IPv4
+address on its own `wlan0` and both CPU policies still use schedutil.
+
+The diagnostic kernel for image 143 used `CONFIG_ARM64_PSEUDO_NMI=y` and
+`irqchip.gicv3_pseudo_nmi=1`. Its boot log confirmed that GICv3 pseudo-NMIs
+were enabled. This let the backtrace reach CPU 6 while normal interrupts
+were masked. The release kernel uses the usual interrupt configuration.
+
 ### Reproduce the radio result
 
 On this workspace, the following command rechecks the saved boot 86 log.
