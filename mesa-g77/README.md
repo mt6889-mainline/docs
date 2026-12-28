@@ -1,6 +1,6 @@
 # Mesa for Mali-G77 on the Reno5 Pro
 
-This Arch Linux ARM package is named 0mesa0. It bundles Panfrost for OpenGL and
+This Arch Linux ARM package is named `mesa-G77`. It bundles Panfrost for OpenGL and
 PanVK for Vulkan, plus the EGL, GBM and Vulkan loader files they use. The
 package targets the CPH2201 with the kernel's DRM Panfrost driver. Droidloom's
 Android graphics libraries are separate.
@@ -15,7 +15,8 @@ Android graphics libraries are separate.
 | Wayland presentation | The Vulkan demo presented 60 frames to the running session with the display awake |
 | Pacman upgrade | A transaction against a copy of the phone's database replaced the three Denial graphics packages and resolved their dependencies |
 
-PanVK on the G77 is experimental and has no Khronos conformance claim. The driver logs a warning when a Vulkan process initializes this GPU. These
+PanVK on the G77 is experimental and has no Khronos conformance claim. The local Vulkan 1.4 path suppresses the PanVK startup warning for this GPU.
+Fallback and other nonconformant devices still print it. These
 checks cover specific commands. Full Vulkan CTS, application compatibility and
 system-wide compositor use need separate validation. If the kernel does not
 expose the GPU timestamp counter and frequency, the driver reports Vulkan 1.3.
@@ -46,13 +47,13 @@ The replacement package is locally built and unsigned. Check the installed
 versions and ensure that libdisplay-info provides libdisplay-info.so.4.
 
     pacman -Q mesa-denial vulkan-panfrost-denial vulkan-mesa-implicit-layers-denial libdisplay-info
-    sudo pacman -U ./mesa-*-aarch64.pkg.tar.zst
+    sudo pacman -U ./mesa-G77-*-aarch64.pkg.tar.zst
 
 Pacman prompts to remove the three old packages in the same transaction. If
 it reports unexpected file conflicts, stop and investigate. Save your work and
 reboot before verifying the new package in the full graphical session. Check
 lock, wake, refresh rate changes, Camera and Droidloom, and use
-0vulkaninfo --summary0 to check that the physical device is using the expected
+`vulkaninfo --summary` to check that the physical device is using the expected
 commit. To roll back, reinstall the three original packages together from a
 separate directory and reboot. Keep those packages reachable from a text
 console in case the graphical session fails. No partition flash is needed.
@@ -62,8 +63,8 @@ and skips its host library copies when the installed packages differ.
 
 ## Rebuild the package
 
-Use the Mesa checkout at 0mesa-stuff/mesa0 on branch 0mt6889/g770. The PKGBUILD
-pins the exact Git revision, based on 06bdce2d3e530. The build uses Arch x86_64,
+Use the Mesa checkout at `mesa-stuff/mesa` on branch `mt6889/g77`. The PKGBUILD
+pins the exact Git revision, based on `6bdce2d3e53`. The build uses Arch x86_64,
 Clang and LLVM 23, lld, libclc, SPIR-V Tools, glslang, libdrm, zlib, Wayland
 scanner, Python with PyYAML, uv, pkgconf, bison, flex, makepkg, fakeroot, bsdtar,
 curl, zstd and aarch64-linux-gnu-binutils. Run these from the project root.
@@ -72,11 +73,11 @@ curl, zstd and aarch64-linux-gnu-binutils. Run these from the project root.
     docs-mt6889/mesa-g77/package.sh
     docs-mt6889/mesa-g77/check.sh
 
-The package lands in 0out/mesa-g77-combined0. The last step places
-0mesa-g77-combined-aarch64.tar.zst0 and its SHA-256 file in 0out0. Work files
-live in 0.work/g770 and 0.work/tmp0. Keep pinned dependency archives since
+The package lands in `out/mesa-g77-combined`. The last step places
+`mesa-g77-combined-aarch64.tar.zst` and its SHA-256 file in `out`. Work files
+live in `.work/g77` and `.work/tmp`. Keep pinned dependency archives since
 rolling mirrors may retire them. The first step reuses cached archives and
-verifies their hashes against 0packages.sha2560.
+verifies their hashes against `packages.sha256`.
 
 The host shader tools and both phone drivers are built from the same source.
 The checks validate AArch64 ELF dependencies and record graphics and compute
@@ -85,7 +86,7 @@ Vulkan 1.3 fallback. It is excluded from the package.
 
 ## Hardware paths
 
-Mesa extracts the model from GPU ID 0x90800011 as 0PAN_PROD_ID(9, 0, 0)0. The
+Mesa extracts the model from GPU ID 0x90800011 as `PAN_PROD_ID(9, 0, 0)`. The
 shader mask 0x660067 describes nine active cores. The V9 backend uses Valhall
 shader descriptors with DRM Job Manager submission. Each JM tiler context has
 its own primitive list. The original layer number is passed to fragment

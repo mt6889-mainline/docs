@@ -1,7 +1,7 @@
 # Maintained alongside the CPH2201 port. Run through package.sh on Arch x86_64.
 # SPDX-License-Identifier: MIT
-pkgname=mesa
-_commit=e944ad0114147ed990706874f69871557f293131
+pkgname=mesa-G77
+_commit=f275b2864885e6f72ad9164dbc0b01679d4b922f
 pkgver=27.0.0_devel.20261228.${_commit:0:10}
 pkgrel=1
 arch=(aarch64)
@@ -27,11 +27,11 @@ package() {
   depends=(expat glibc libdisplay-info.so=4-64 libdrm libgcc libglvnd libstdc++
            libx11 libxcb libxext libxshmfence libxxf86vm spirv-tools systemd-libs
            vulkan-icd-loader wayland xcb-util-keysyms zlib zstd)
-  provides=("mesa-libgl=$pkgver" opengl-driver vulkan-driver
+  provides=("mesa=$pkgver" "mesa-libgl=$pkgver" opengl-driver vulkan-driver
             "vulkan-panfrost=$pkgver" "vulkan-mesa-implicit-layers=$pkgver"
             "mesa-denial=$pkgver-$pkgrel" "vulkan-panfrost-denial=$pkgver-$pkgrel"
             "vulkan-mesa-implicit-layers-denial=$pkgver-$pkgrel")
-  conflicts=(mesa-libgl vulkan-panfrost vulkan-mesa-implicit-layers
+  conflicts=(mesa mesa-libgl vulkan-panfrost vulkan-mesa-implicit-layers
              vulkan-mesa-device-select mesa-denial vulkan-panfrost-denial
              vulkan-mesa-implicit-layers-denial)
   cp -a "$srcdir/stage/usr" "$pkgdir/"

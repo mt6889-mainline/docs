@@ -11,7 +11,7 @@ sha256sum -c SHA256SUMS
 stage=$(mktemp -d "$PWD/.preview.XXXXXXXX")
 trap 'rm -r -- "$stage"' EXIT
 mapfile -t packages < <(awk '$2 ~ /-aarch64[.]pkg[.]tar[.]zst$/ {print $2}' SHA256SUMS)
-[[ ${#packages[@]} == 1 && ${packages[0]} == mesa-@VERSION@-aarch64.pkg.tar.zst ]]
+[[ ${#packages[@]} == 1 && ${packages[0]} == @PKGNAME@-@VERSION@-aarch64.pkg.tar.zst ]]
 bsdtar xf "${packages[0]}" -C "$stage" usr
 lib=$stage/usr/lib
 export LD_LIBRARY_PATH=$lib LIBGL_DRIVERS_PATH=$lib/dri GBM_BACKENDS_PATH=$lib/gbm

@@ -59,7 +59,7 @@ for i in gl gles vulkan; do
     grep -Fq "git-${_commit:0:10}" "$i.log"
 done
 cd "$out"
-sed -e "s/@SHA@/${_commit:0:10}/g" -e "s/@VERSION@/$pkgver-$pkgrel/g" "$here/preview.sh" > preview.sh
+sed -e "s/@PKGNAME@/$pkgname/g" -e "s/@SHA@/${_commit:0:10}/g" -e "s/@VERSION@/$pkgver-$pkgrel/g" "$here/preview.sh" > preview.sh
 cp "$here/README.md" .
 sha256sum "$package" checks/{gl,gles,vulkan} preview.sh README.md > SHA256SUMS
 sha256sum -c SHA256SUMS
