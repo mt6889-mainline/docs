@@ -101,6 +101,44 @@ A working USB link alone does not provide internet. The release boot
 image contains no test SSH key. Keep the device connected to a trusted
 computer during maintenance.
 
+## Diagnose a pause before Android apps connect
+
+In an authorized Android shell, check the active network and resolver.
+
+    dumpsys connectivity | grep '^  NetworkAgentInfo'
+    dumpsys dnsresolver | grep -E 'doh_query_timeout_ms|score\{|:443 url'
+    device_config get netd_native doh_query_timeout_ms
+    settings get global private_dns_mode
+
+On this installation, Android used automatic Private DNS. The encrypted
+resolver timed out on 16 of 128 samples while the router answered all 21
+of its samples. The Android resolver's default HTTPS DNS query timeout
+was 30 seconds. The following per-installation change shortened that wait
+to 1.5 seconds. It leaves the user's Private DNS mode and servers intact.
+In automatic mode, Android can fall back to the network's regular DNS
+sooner. This setting affects all apps inside this Android installation.
+
+    device_config put netd_native doh_query_timeout_ms 1500
+
+The original flag was unset on this handset. To restore that state, run
+the following in the same Android shell. If a different installation has
+an existing value, record and restore that value instead.
+
+    device_config delete netd_native doh_query_timeout_ms
+
+Save open work, restart Droidloom and verify the **active** value with
+`dumpsys dnsresolver`. The resolver initially kept its cached value even
+after `device_config get` reported 1500. The new limit persisted across a
+phone reboot. With the HTTPS resolver timing out and the router still
+answering, all 24 uncached test queries succeeded in 1.50–1.78 seconds.
+
+The limit applies to individual HTTPS DNS queries. Other DNS retries and
+connection attempts can take longer. During a separate outage the router
+answered pings but both the wired PC and the phone timed out on the same
+HTTPS destinations. Check another device on the same network before
+changing Android settings. After connectivity returned, Android validated
+the network again and 16 fresh lookups all completed within 599 ms.
+
 ## Check cellular registration
 
 The MD6297 can open its AT port before it accepts the command to power up
