@@ -13,7 +13,8 @@ done
 if [[ ${RENO_VIDEO:-0} == 1 ]]; then
     kernel_make reno5pro-video.config
     for opt in COMPAT VIDEO_MEDIATEK_JPEG VIDEO_MEDIATEK_VCU VIDEO_MEDIATEK_VCU_DMA \
-               VIDEO_MEDIATEK_VCU_GCE VIDEO_MEDIATEK_VCU_TEST MTK_COMBO; do
+               VIDEO_MEDIATEK_VCU_GCE VIDEO_MEDIATEK_VCU_TEST \
+               VIDEO_MEDIATEK_MT6885_VENC MTK_COMBO; do
         grep -qx "CONFIG_$opt=y" "$RENO_BUILD/.config"
     done
 fi
