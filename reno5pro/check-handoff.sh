@@ -121,6 +121,60 @@ static void check_radios(const void *stock, const void *board)
     puts("Verified CPH2201 radio registers, IRQs and DMA reservations against OPPO.");
 }
 
+static void check_codec_engines(const void *stock, const void *board)
+{
+    /* The stock decoder lists CORE before LAT. Linux splits the engines. */
+    static const struct codec_engine {
+        const char *compatible;
+        int encoder, irq, larb, ports, nregs;
+        int reg[4];
+    } engines[] = {
+        { "mediatek,mt6885-vdec",     0,  0, 4, 11, 4, { 2, 3, 4, 5 } },
+        { "mediatek,mt6885-vdec-lat", 0,  1, 5,  8, 4, { 1, 8, 6, 7 } },
+        { "mediatek,mt6885-venc",     1,  0, 7, 17, 1, { 0 } },
+        { "mediatek,mt6885-venc-c1",  1, -1, 8, 17, 1, { 1 } },
+    };
+    int stock_nodes[] = {
+        fdt_node_offset_by_compatible(stock, -1, "mediatek,mt6885-vcodec-dec"),
+        fdt_node_offset_by_compatible(stock, -1, "mediatek,mt6885-vcodec-enc"),
+    };
+
+    for (size_t i = 0; i < ARRAY_SIZE(engines); i++) {
+        const struct codec_engine *eng = &engines[i];
+        int old = stock_nodes[eng->encoder], len;
+        int node = fdt_node_offset_by_compatible(board, -1, eng->compatible);
+        assert(node >= 0 && old >= 0);
+        const fdt32_t *regs = fdt_getprop(stock, old, "reg", &len);
+        assert(regs && len == (eng->encoder ? 2 : 10) * 16);
+        const fdt32_t *split = fdt_getprop(board, node, "reg", &len);
+        assert(split && len == eng->nregs * 16);
+        for (int j = 0; j < eng->nregs; j++)
+            assert(!memcmp(split + 4 * j, regs + 4 * eng->reg[j], 16));
+
+        const fdt32_t *irqs = fdt_getprop(stock, old, "interrupts", &len);
+        assert(irqs && len == (eng->encoder ? 1 : 2) * 12);
+        const fdt32_t *irq = fdt_getprop(board, node, "interrupts", &len);
+        if (eng->irq >= 0)
+            assert(irq && len == 12 && !memcmp(irq, irqs + 3 * eng->irq, 12));
+        else
+            assert(!irq && len == -FDT_ERR_NOTFOUND);
+
+        /* The stock codec nodes give just one example port per subsystem. */
+        const char *iommu = eng->larb == 4 || eng->larb == 8 ?
+            "mediatek,mt6885-iommu-mdp" : "mediatek,mt6885-iommu-mm";
+        const fdt32_t *ports = fdt_getprop(board, node, "iommus", &len);
+        assert(ports && len == 8 * eng->ports);
+        for (int j = 0; j < eng->ports; j++) {
+            int id = fdt_node_offset_by_phandle(board, fdt32_to_cpu(ports[j * 2]));
+            assert(id >= 0 && !fdt_node_check_compatible(board, id, iommu));
+            /* Ports 7 through 12 on the encoder arbiters belong to JPEG. */
+            unsigned int index = j + (eng->encoder && j >= 7 ? 6 : 0);
+            assert(fdt32_to_cpu(ports[j * 2 + 1]) == ((eng->larb << 5) | index));
+        }
+    }
+    puts("Verified codec resources and interrupts against LK and checked all 53 IOMMU ports.");
+}
+
 static void check_video_smi(const void *stock, const void *board)
 {
     unsigned int seen = 0;
@@ -331,6 +385,8 @@ int main(void) {
     check_buses(orig, lk, v2);
     if (v2) {
         check_video_smi(orig, lk);
+        if (VERIFY_VIDEO)
+            check_codec_engines(orig, lk);
         assert(fdt_path_offset(lk, "/soc/display-refresh@1400e000") < 0);
         assert(fdt_node_offset_by_compatible(lk, -1, "oppo,cph2201-ana6705") >= 0);
         int cnt = 0, comp;
@@ -423,6 +479,10 @@ C
 } >.work/check.c
 cp "$build/arch/arm64/kernel/reno5pro-board.dtb" .work/
 (cd .work; ld -r -b binary reno5pro-board.dtb -o data.o)
-cc -o .work/check-handoff -Wl,-z,noexecstack -I"$lib" .work/check.c .work/data.o \
+video=0
+if [[ $RENO_DTB == *-video || $RENO_DTB == *-multimedia ]]; then
+    video=1
+fi
+cc -o .work/check-handoff -DVERIFY_VIDEO="$video" -Wl,-z,noexecstack -I"$lib" .work/check.c .work/data.o \
     "$build"/scripts/dtc/libfdt/*.o
 .work/check-handoff <.work/device/live.dtb

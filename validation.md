@@ -21,13 +21,20 @@ RENO_DISPLAY=v2 bash "$T/check-handoff.sh"
 | --- | --- | --- |
 | `lk` | `.work/kernel` | LK scanout range and display refresh node |
 | `v2` | `.work/vendor` | DRM register ranges, display and codec memory routes |
-| `video` | `.work/video` | v2 board with the video device tree |
+| `video` | `.work/video` | Codec register ranges, LAT and CORE interrupts, and all 53 codec IOMMU ports |
+| `phonewave` with `RENO_VIDEO=1` | `.work/denial/kernel-build` | Same codec checks with the radio and camera tree |
 | `radios` | `.work/radio` | v2 plus radio registers, interrupts and reserved DMA memory |
 
 [check-handoff.sh](reno5pro/check-handoff.sh) compares the standalone DTB
 with the embedded board DTB. It compiles the actual kernel fixup against
 libfdt on the host and feeds it the saved handset tree. On this unit the
 last line reports 30 matched reservations plus memory and initrd bounds.
+For the video profiles, the checker compares the split engines with the
+handset's original register and interrupt lists. It also checks the Linux
+IOMMU routes and port order for arbiters 4, 5, 7 and 8. The stock codec
+nodes each name just one port. The checker uses the board wiring for the
+full set. These checks cannot demonstrate that an interrupt has fired.
+
 An additional case removes the panel and calibration tags and checks that
 the affected devices stay disabled. The test cannot observe the live panel.
 
