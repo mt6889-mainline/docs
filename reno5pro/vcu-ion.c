@@ -175,7 +175,7 @@ __attribute__((constructor)) static void prepare_fixtures(void)
 	int ret = register_fixture(MTK_VCU_TEST_INPUT, input, fourcc);
 	if (!ret && fourcc != V4L2_PIX_FMT_VP9)
 		ret = register_fixture(MTK_VCU_TEST_OUTPUT, NULL, 0);
-	if (!ret && !fourcc && getenv("VCU_INSPECT_NV12")) {
+	if (!ret && fourcc != V4L2_PIX_FMT_VP9 && getenv("VCU_INSPECT_NV12")) {
 		ret = register_fixture(MTK_VCU_TEST_LUMA, NULL, 0);
 		if (!ret)
 			ret = register_fixture(MTK_VCU_TEST_CHROMA, NULL, 0);

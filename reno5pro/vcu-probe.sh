@@ -10,7 +10,8 @@ grep -aq 'mediatek,mt6885' /proc/device-tree/compatible
 [[ $(stat -c %s vendor/etc/vcu-model) == 1024 ]]
 case ${VCU_TEST_CODEC:-h264} in
     h264) ;;
-    hevc|vp9) [[ ${VCU_INSPECT_NV12:-0} == 0 && -s vendor/etc/vcu-test.$VCU_TEST_CODEC ]] ;;
+    hevc) [[ -s vendor/etc/vcu-test.hevc ]] ;;
+    vp9) [[ ${VCU_INSPECT_NV12:-0} == 0 && -s vendor/etc/vcu-test.$VCU_TEST_CODEC ]] ;;
     *) echo 'VCU_TEST_CODEC must be h264, hevc or vp9' >&2; exit 2 ;;
 esac
 unshare --mount --propagation private bash -seu <<'PROBE'
