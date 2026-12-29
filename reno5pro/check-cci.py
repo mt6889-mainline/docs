@@ -1,15 +1,18 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""Exercise the CPH2201 shared A55 and CCI supply with a one-step CCI trim."""
+"""Exercise the shared A55 and CCI supply at stock voltage or with one trim step."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import fcntl
 import hashlib
 import os
 from pathlib import Path
 import signal
+import statistics
 import sys
+from threading import Barrier
 import time
 
 
@@ -62,12 +65,12 @@ def stop(signum, frame):
     raise InterruptedError(f'signal {signum}')
 
 
-def exercise():
+def exercise(trim_uv, concurrent):
     cpu_tables = [table(name) for name in ('little', 'big')]
     cci_table = table('cci')
     by_handle = {cell(node, 'phandle'): rate for rate, node in cci_table.items()}
-    sram = next(path / 'microvolts' for path in Path('/sys/class/regulator').glob('regulator.*')
-                if read(path / 'name') == 'vsram_proc2')
+    rails = {read(path / 'name'): path / 'microvolts'
+             for path in Path('/sys/class/regulator').glob('regulator.*')}
     check_temperature()
     require(number(OFFSET) == 0 and number(DEVICE / 'dram_rate_mts') == 0,
             'Reset the CCI and DRAM controls first')
@@ -93,10 +96,15 @@ def exercise():
                 f'Wrong CCI request at {freq} Hz')
         require(number(DEVICE / 'voltage_now_uv') == rail == number(POLICIES[0] / 'voltage_now_uv'),
                 f'Expected shared rail at {rail} uV')
-        require(100000 <= number(sram) - rail <= 250000, 'Unsafe SRAM voltage gap')
+        big_uv = cell(nodes[1], 'opp-microvolt')
+        require(number(POLICIES[1] / 'voltage_now_uv') == big_uv,
+                f'Expected A77 rail at {big_uv} uV')
+        for name, uv in [('vsram_proc2', rail), ('vsram_proc1', big_uv)]:
+            require(100000 <= number(rails[name]) - uv <= 250000,
+                    f'Unsafe {name} voltage gap')
         require(hashlib.sha256(pattern).digest() == digest, 'Memory pattern changed')
         print('CCI', freq // 1000000, 'MHz  trim', trim, 'request', vote, 'shared', rail, flush=True)
-        if trim:
+        if trim == trim_uv:
             visited.add(freq)
 
     with ExitStack() as cleanup:
@@ -105,25 +113,50 @@ def exercise():
             cleanup.callback(write, cpu / 'scaling_governor', 'schedutil')
             write(cpu / 'scaling_governor', 'userspace')
             write(cpu / 'scaling_setspeed', rate // 1000)
-        cleanup.callback(write, OFFSET, 0)
-        selected[1] = 1526000000
-        write(POLICIES[1] / 'scaling_setspeed', selected[1] // 1000)
-        verify(selected, 0)
-        write(OFFSET, -STEP)
-        verify(selected, -STEP)
-        write(OFFSET, 0)
-        verify(selected, 0)
-        selected[1] = min(cpu_tables[1])
-        write(POLICIES[1] / 'scaling_setspeed', selected[1] // 1000)
-        write(OFFSET, -STEP)
+        if trim_uv:
+            cleanup.callback(write, OFFSET, 0)
+            selected[1] = 1526000000
+            write(POLICIES[1] / 'scaling_setspeed', selected[1] // 1000)
+            verify(selected, 0)
+            write(OFFSET, trim_uv)
+            verify(selected, trim_uv)
+            write(OFFSET, 0)
+            verify(selected, 0)
+            selected[1] = min(cpu_tables[1])
+            write(POLICIES[1] / 'scaling_setspeed', selected[1] // 1000)
+            write(OFFSET, trim_uv)
         for index, cpu in enumerate(POLICIES):
             rates = sorted(cpu_tables[index])
-            for rate in rates + rates[::-1]:
+            elapsed = []
+            for rate in rates[1:] + rates[-2::-1]:
                 selected[index] = rate
+                start = time.perf_counter_ns()
                 write(cpu / 'scaling_setspeed', rate // 1000)
-                verify(selected, -STEP)
+                elapsed.append((time.perf_counter_ns() - start) / 1000)
+                verify(selected, trim_uv)
                 check_temperature()
+            p95 = statistics.quantiles(elapsed, n=100, method='inclusive')[94]
+            print(f'{cpu.name} {len(elapsed)} speed writes (us) '
+                  f'median {statistics.median(elapsed):.0f} p95 {p95:.0f} max {max(elapsed):.0f}')
         require(visited == set(cci_table), 'Incomplete CCI coverage')
+        if concurrent:
+            rates = [sorted(opps) for opps in cpu_tables]
+            start_pair = Barrier(2, timeout=2)
+
+            def switch(cpu, rate):
+                start_pair.wait()
+                write(cpu / 'scaling_setspeed', rate // 1000)
+
+            # Opposing and matching transitions exercise both shared-rail voters.
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                for index in range(64):
+                    check_temperature()
+                    a = (index * 7) % 16
+                    b = (index * 11 + 15) % 16 if index < 32 else a
+                    selected = [rates[0][a], rates[1][b]]
+                    list(workers.map(switch, POLICIES, selected))
+                    verify(selected, 0)
+            print('64 paired CPU requests passed.')
     require(number(OFFSET) == 0 and all(read(p / 'scaling_governor') == 'schedutil'
                                        for p in POLICIES), 'Failed to restore default settings')
     print('All 16 CCI operating points passed. Restored automatic CPU scaling and zero trim.')
@@ -131,9 +164,15 @@ def exercise():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--exercise', action='store_true', required=True,
-                        help='temporarily take over CPU scaling and undervolt the CCI by 6.25 mV')
-    parser.parse_args()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--stock', action='store_true', help='sweep CPU and CCI at stock voltages')
+    mode.add_argument('--exercise', action='store_true',
+                      help='temporarily take over CPU scaling and undervolt the CCI by 6.25 mV')
+    parser.add_argument('--concurrent', action='store_true',
+                        help='also issue paired CPU requests at stock voltage')
+    args = parser.parse_args()
+    if args.concurrent and not args.stock:
+        parser.error('--concurrent requires --stock')
     require(os.geteuid() == 0 and b'oppo,cph2201' in (TREE / 'compatible').read_bytes().split(b'\0'),
             'Run as root on the CPH2201')
     for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM, signal.SIGALRM):
@@ -142,7 +181,7 @@ def main():
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         signal.alarm(30)
-        exercise()
+        exercise(-STEP if args.exercise else 0, args.concurrent)
     finally:
         signal.alarm(0)
         os.close(fd)
