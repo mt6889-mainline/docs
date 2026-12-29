@@ -18,5 +18,11 @@ if [[ ${RENO_VIDEO:-0} == 1 ]]; then
         grep -qx "CONFIG_$opt=y" "$RENO_BUILD/.config"
     done
 fi
+if [[ ${RENO_OTG:-0} == 1 ]]; then
+    kernel_make reno5pro-otg.config
+    for opt in USB_MTU3_DUAL_ROLE USB_XHCI_MTK TYPEC_MT6360 USB_HID; do
+        grep -qx "CONFIG_$opt=y" "$RENO_BUILD/.config"
+    done
+fi
 kernel_make Image headers "mediatek/$RENO_DTB.dtb"
 exec "$ROOT/phonewave/devices/cph2201/boot/build-boot.sh" "$1" "$release/init_boot.img"

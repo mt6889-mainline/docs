@@ -68,3 +68,10 @@ interfere with those results. Run [test-venc.c](test-venc.c) manually
 with stdout redirected to a file. The Phonewave-only [vcu-probe.sh](vcu-probe.sh)
 checks fresh kernel messages for each private service session.
 The C files are compiled for the phone during the build.
+
+For the USB host experiment, set RENO_OTG=1 when using phonewave.sh. It
+selects the OTG fragment and the matching embedded board tree. RENO_VIDEO=1
+and RENO_OTG=1 currently select different diagnostic board variants and
+cannot be used together. Run python3 reno5pro/check-usb-otg.py from the
+project root to check MP2650 output sequencing and injected I2C failures
+without accessing hardware. The physical mouse check remains separate.
