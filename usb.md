@@ -10,11 +10,17 @@ Accessory power now works. The converter measured 4.925–5.000 V under
 roughly 180–205 mA of hub load. The four-port hub has enumerated, but
 receiver enumeration and mouse input still fail. OTG remains incomplete.
 
-Diagnostic 198 is running on the reconnected phone. It was flashed through
-LK to the boot partition only. Peripheral USB networking and Droidloom
-startup both work. The host child is absent in device mode as intended.
-The accessory check is pending. The temporary recovery timer remains
-disabled on disk and stopped.
+Diagnostic 199 is running on the phone. It was flashed through LK to the
+boot partition only. Peripheral USB networking, Wi-Fi diagnostic access and
+Droidloom startup work. The external hub enumerated repeatedly during the
+first attachment, then disconnected before a receiver could enumerate.
+The next attachment repeatedly lost its Type-C source connection, causing
+the hub LED to blink. The port is temporarily set to sink mode to stop
+those retries. This runtime setting clears on reboot. The temporary
+recovery timer remains disabled on disk and stopped.
+
+Diagnostic 200 adds the vendor VCONN protection sequence. Its source builds
+and passes the host tests. Its physical accessory test is pending.
 
 ## Physical test history
 
@@ -57,6 +63,29 @@ host DMA limit on MT6885 to distinguish an address aperture issue. Its
 physical test did not enumerate the hub, and the controller later
 timed out while stopping its command ring. This experiment was removed.
 No general xHCI error is suppressed or treated as success.
+
+Diagnostic 198 recreates the xHCI child for each host session. The tested
+disconnects removed the host cleanly and restored PC USB networking. The
+external hub still failed during setup-context commands with completion
+0x11 and error -22.
+
+Diagnostic 199 repeats the 32-bit DMA experiment with that lifecycle
+change. During the first attachment, Linux read the external 214b:7260
+hub descriptors and bound its four-port hub driver. The hub repeatedly
+disconnected about 350 ms after detection, including while resetting a
+downstream port. A later attachment still rejected a setup context whose
+DMA addresses were below 4 GiB. This result leaves the DMA limit
+experimental and does not establish the controller's address aperture.
+
+The later live trace recorded SRC_READY followed by loss of the active Rd
+termination roughly 14 ms later, then output shutdown and another attach
+attempt. The owner observed the matching LED flicker. The vendor MT6360
+driver arms VCONN overvoltage and reverse-voltage protection before
+enabling VCONN and removes protection after disabling it. The mainline
+driver had no corresponding callback. Diagnostic 200 adds this sequence,
+checks the vendor fault status and keeps protection enabled if an I2C
+failure prevents switching VCONN off. Whether this fixes the observed
+attachment loss still requires a physical test.
 
 ## Prepared role-lifecycle change
 
@@ -148,6 +177,7 @@ Run the host checks from the project root.
 
     python3 docs-mt6889/reno5pro/check-usb-otg.py
     python3 docs-mt6889/reno5pro/check-usb-role.py --baseline 8cbac755e
+    python3 docs-mt6889/reno5pro/check-usb-vconn.py
 
 The check compiles the actual charger and Type-C callbacks against fault
 stubs. Diagnostic 190 passed 1,488 charger cases and 65,541 Type-C cases,
@@ -155,6 +185,14 @@ covering register preservation, startup recovery, input detection, unsafe
 attachments and injected I2C or regulator failures. This covers software
 logic only. The binding file has been parsed as YAML. Full dt-schema
 validation has not been run because that validator is unavailable here.
+
+The VCONN check compiles the actual MT6360 callbacks together with their
+TCPCI caller. It passes 66,856 protection, fault-status, I2C-failure and
+repeated-toggle cases. The original TCPCI path reproduces the missing
+protection sequence in the register model. AddressSanitizer and
+UndefinedBehaviorSanitizer also pass with leak detection disabled for the
+host environment. These checks establish software ordering, with no claim
+that they reproduce the electrical disconnect.
 
 The physical test records USB role, Type-C role, gadget state, charger
 state, regulator state, USB enumeration and aggregate mouse event counts.
