@@ -10,12 +10,11 @@ Accessory power now works. The converter measured 4.925–5.000 V under
 roughly 180–205 mA of hub load. The four-port hub has enumerated, but
 receiver enumeration and mouse input still fail. OTG remains incomplete.
 
-The last physical test used diagnostic 195. Its 32-bit DMA experiment
-did not restore hub enumeration, and the host controller stopped
-responding. That restriction has been removed from the source.
-Droidloom was restored and verified running before the owner took the
-phone. The temporary recovery timer was disabled on disk and stopped.
-No subsequent build has been flashed.
+Diagnostic 198 is running on the reconnected phone. It was flashed through
+LK to the boot partition only. Peripheral USB networking and Droidloom
+startup both work. The host child is absent in device mode as intended.
+The accessory check is pending. The temporary recovery timer remains
+disabled on disk and stopped.
 
 ## Physical test history
 
@@ -74,7 +73,8 @@ or exporting access to xHCI private state. The source no longer contains
 the temporary xHCI context dump or repeated converter and CC log messages.
 
 Diagnostic 198 builds and passes boot-image signature and checksum checks.
-It is saved as out/boot-denial-debug198.img and has not been flashed.
+It is saved as out/boot-denial-debug198.img. Its first phone boot and USB
+peripheral checks pass. Physical hub and receiver checks remain pending.
 The peripheral-only MTU3 and MP2650 objects also compile. That profile
 emits bindgen enum-forward-declaration warnings while regenerating Rust
 bindings. The changed C files compile without diagnostics.
