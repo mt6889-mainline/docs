@@ -38,6 +38,42 @@ mainline/mt6889 through 3e778b8ca. The optional OTG profile is still a
 diagnostic configuration. A daily-use release with OTG has not yet been
 handed back. The old automatic recovery timer stays disabled.
 
+## Flipped-orientation investigation
+
+Diagnostic 202 uses the same committed kernel source as 201 and adds
+CONFIG_I2C_CHARDEV for bounded TCPC register comparisons. Droidloom
+stayed active. The receiver worked in the original orientation on 201.
+Reliable input in the flipped orientation remains unresolved.
+
+With the hub left untouched, raw TCPC status confirmed the active CC2
+value changing from Rd to Ra roughly 14 ms after source startup. The
+controller and host then detached. This reproduces the Type-C retry
+loop independently of the earlier cable-flip intervals.
+
+A later attachment remained enumerated from uptime 1528 through 2683
+seconds. The hub reported all four ports powered, with no overcurrent
+and no downstream attachment. The mouse receiver's physical presence
+during that interval still needs owner confirmation. This interval
+establishes a sustained hub connection only.
+
+The following temporary comparisons did not establish an additional fix.
+Each completed test restored the changed register or normal TCPM policy.
+
+| Comparison | Observed result |
+| --- | --- |
+| Disable TCPCI bleed discharge | No stable receiver attachment |
+| Use the vendor inactive-CC termination | No stable receiver attachment, timing remains inconclusive |
+| Disable the MT6360 I2C timeout reset | Repeated active-CC loss |
+| Disable TCPC automatic idle | Repeated active-CC loss |
+| Use the vendor discharge-control combination | Repeated active-CC loss |
+| Disable automatic Rp detection before fixed-source attachment | Inconclusive because neither comparison phase reached attachment |
+
+No comparison disabled VCONN overvoltage or reverse-voltage protection
+while powering the cable. No additional kernel workaround was retained.
+Wi-Fi diagnostics subsequently became unreachable, so the final alert-mask
+snapshot and worker-stack check were not collected. The temporary sleep
+inhibitor did not establish continued network availability.
+
 ## Physical test history
 
 On diagnostic 189, Type-C repeatedly entered the source-attached state.
