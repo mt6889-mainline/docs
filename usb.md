@@ -4,23 +4,39 @@
 
 ## Current result
 
-Release 15 provides USB peripheral mode. The optional OTG diagnostic build
-boots Denial, charges from the PC and exposes the USB network connection.
-Accessory power now works. The converter measured 4.925–5.000 V under
-roughly 180–205 mA of hub load. The four-port hub has enumerated, but
-receiver enumeration and mouse input still fail. OTG remains incomplete.
+Release 15 provides USB peripheral mode. Diagnostic 201 also powers and
+uses an external four-port USB2 hub. The owner confirmed working mouse
+and keyboard input. Linux recorded more than 31,000 relative-motion
+events from the Logitech receiver and 47 keyboard or button events from
+the HP keyboard. Only event counts were retained.
 
-Diagnostic 199 is running on the phone. It was flashed through LK to the
-boot partition only. Peripheral USB networking, Wi-Fi diagnostic access and
-Droidloom startup work. The external hub enumerated repeatedly during the
-first attachment, then disconnected before a receiver could enumerate.
-The next attachment repeatedly lost its Type-C source connection, causing
-the hub LED to blink. The port is temporarily set to sink mode to stop
-those retries. This runtime setting clears on reboot. The temporary
-recovery timer remains disabled on disk and stopped.
+The USB2 PHY disconnect threshold was the reproducible cause of the
+hub disconnects. LK and the vendor board configure eleven, while Linux
+had fallen back to four. On diagnostic 200, setting four disconnected
+the hub and receiver within three seconds. Restoring eleven and
+reprobing the host restored both devices and their HID interfaces.
+Diagnostic 201 includes the board property, reads eleven after boot and
+works with normal xHCI DMA addressing. The temporary DMA limit and
+controller context dumps have been removed.
 
-Diagnostic 200 adds the vendor VCONN protection sequence. Its source builds
-and passes the host tests. Its physical accessory test is pending.
+PC reconnection disables the accessory regulator, restores the USB
+network and resumes charging. Droidloom remains enabled and active.
+The source converter previously measured 4.925–5.000 V under roughly
+180–205 mA of hub load.
+
+OTG still needs reliable attachment in both USB-C orientations. The
+owner reported LED flicker and no hub in the opposite orientation.
+The Type-C trace records source attachment followed by loss of Rd about
+14 ms after SRC_READY. Cable flips overlap some captures, so those
+captures cannot establish how long an untouched connection remained
+stable. Diagnostic 202 adds the standard I2C diagnostic interface for
+controlled register comparisons. No new electrical workaround has been
+validated. Storage and sustained transfer tests remain unverified.
+
+The kernel changes are committed separately and published on
+mainline/mt6889 through 3e778b8ca. The optional OTG profile is still a
+diagnostic configuration. A daily-use release with OTG has not yet been
+handed back. The old automatic recovery timer stays disabled.
 
 ## Physical test history
 
@@ -87,26 +103,24 @@ checks the vendor fault status and keeps protection enabled if an I2C
 failure prevents switching VCONN off. Whether this fixes the observed
 attachment loss still requires a physical test.
 
-## Prepared role-lifecycle change
+## Host role lifecycle
 
-A candidate change recreates the xHCI platform child for each host session
-on the single-port MT6885 controller. It removes the host before switching
+The MT6885 change recreates the xHCI platform child for each host session
+on this single-port controller. It removes the host before switching
 the PHY and shared port into device mode. A fresh host probe resets xHCI
 and allocates its queues before the port generates a new connection event.
 Gadget disconnect runs while the device controller is still powered.
 Failed host creation restores device mode and balances acquired references.
 Other controller configurations retain their existing child lifetime.
 
-This uses normal driver probe and removal. It avoids reusing a removed HCD
-or exporting access to xHCI private state. The source no longer contains
+This uses normal driver probe and removal. The source no longer contains
 the temporary xHCI context dump or repeated converter and CC log messages.
-
-Diagnostic 198 builds and passes boot-image signature and checksum checks.
-It is saved as out/boot-denial-debug198.img. Its first phone boot and USB
-peripheral checks pass. Physical hub and receiver checks remain pending.
-The peripheral-only MTU3 and MP2650 objects also compile. That profile
-emits bindgen enum-forward-declaration warnings while regenerating Rust
-bindings. The changed C files compile without diagnostics.
+Diagnostic 201 booted, received mouse and keyboard input and restored PC
+USB networking after returning to peripheral mode. Both diagnostic images
+passed boot-image signature and checksum checks. The peripheral-only MTU3
+and MP2650 objects also compile. That profile emits bindgen enum-forward-
+declaration warnings while regenerating Rust bindings. The changed C files
+compile without diagnostics.
 
 Strict patch-style checks pass. The actual C callbacks pass 2,099 offline configuration, ordering, failure and repeated
 session cases. Running the original role worker against the same ordering
@@ -144,7 +158,7 @@ These fixes are separate kernel commits. The verified optional MP2650
 5 V regulator is committed as 8cbac755e. Its default behavior remains
 unchanged without the accessory-supply child in the board tree. The host
 lifecycle change, Type-C regulator connection and OTG board configuration
-remain under test and are uncommitted.
+are committed separately. Opposite-orientation attachment remains under test.
 
 ## Power control
 
