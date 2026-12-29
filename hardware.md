@@ -58,7 +58,7 @@ Android was restored and the boot partition hash matched after both runs.
 | [H.264 and HEVC encoding](video.md) | Partial | On build 156, VENC0 encoded 366 pictures per codec from 320 × 256 NV12. Independent software decoding reproduced both patterns. Only all-intra Baseline and Main modes have been tested. Releases 11 and 12 omit this path. |
 | H.264, HEVC and VP9 decoding | No hardware frames yet | On build 153, the service opened all three decoder sessions, parsed each 8-bit header and closed cleanly. Decoded pixels still need hardware completion and independent checks. |
 | UFS | Works | The ext4 userdata root grew to 220 GiB. The account and display settings survived reboot. |
-| USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. USB ECM carried a live shell and data. Diagnostic 201 supplies about 5 V, enumerates the hub and receives mouse and keyboard input with the PHY disconnect threshold set to eleven. Opposite-orientation Type-C attachment still retries and needs correction. See [USB bring-up](usb.md). |
+| USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. USB ECM carried a live shell and data. Diagnostic 201 supplies about 5 V and receives mouse and keyboard input with the PHY disconnect threshold set to eleven. Diagnostic 203 rechecks transient MT6360 Ra reports, and the owner confirmed mouse input in both orientations. A 125-second CC1 monitor kept the hub and receiver attached. Raw HID, longer CC2 attachment, storage transfers and daily-use release integration remain to be checked. See [USB bring-up](usb.md). |
 | Pinctrl, GPIO and I²C | Partial | Nine AP adapters and all four wrapper clock controllers bind. The touchscreen, battery gauge and AW8697 communicate. AP I²C1 stays off for the sensor hub. I²C10–13 have no confirmed board wiring. |
 | Battery and thermals | Partial | The gauge reports pack current, voltage and temperature. The MP2650 reports input voltage, current and health. All ten CPU and GPU zones activated and released cooling in a passive trip test. Sustained load and charge control need validation. |
 | Speaker and microphone | Working in Denial | The listener approved the music profile on boot 131. On boot 132 the EQ and limiter loaded automatically. The TFA9874 bottom speaker and MT6359 main mic ran together at 48 kHz. Both stereo test tones reached the mic through the mono speaker. [Repeat the check](phonewave.md#check-the-speaker-and-microphone). |
@@ -197,10 +197,9 @@ ACOK settles. A reversible charging-pause check measured battery change
 events within 549 ms. The owner subsequently confirmed that the delayed
 charging indicator was fixed with a real cable change.
 
-USB host support is being tested in a separate OTG build. Release 15 is
-peripheral-only. Diagnostic 189 detected the hub and selected host mode,
-but no usable bus power or mouse enumeration followed. Returning to PC
-peripheral mode worked. Diagnostic 190 produces 4.925–5.000 V, but Type-C
-source attachment still cycles and interrupts enumeration. Diagnostic 191 tests the vendor Rp
-detection handling.
+USB host support is being tested in the optional OTG build. Release 15 is
+peripheral-only. Diagnostic 203 receives mouse input in both USB-C orientations
+according to the owner. The untouched CC1 check recorded 125 seconds of stable
+hub/receiver attachment and 5,580 motion events. Raw HID, longer CC2 attachment,
+storage transfers and daily-use release integration remain to be checked.
 See [USB host bring-up](usb.md) for the test results and remaining checks.

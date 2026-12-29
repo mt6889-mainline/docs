@@ -4,57 +4,57 @@
 
 ## Current result
 
-Release 15 provides USB peripheral mode. Diagnostic 201 also powers and
-uses an external four-port USB2 hub. The owner confirmed working mouse
-and keyboard input. Linux recorded more than 31,000 relative-motion
-events from the Logitech receiver and 47 keyboard or button events from
-the HP keyboard. Only event counts were retained.
+Release 15 provides USB peripheral mode. Diagnostic 203 also powers an
+external USB2 hub and receives mouse input in both USB-C orientations,
+as confirmed by the owner. Keyboard input was verified on diagnostic 201.
+A 125-second untouched check on diagnostic 203 retained the hub and
+receiver throughout and recorded 5,580 relative-motion events. The trace
+identifies that longer check as CC1. A longer CC2 check remains useful.
+Only input-event counts were retained.
 
-The USB2 PHY disconnect threshold was the reproducible cause of the
-hub disconnects. LK and the vendor board configure eleven, while Linux
-had fallen back to four. On diagnostic 200, setting four disconnected
-the hub and receiver within three seconds. Restoring eleven and
-reprobing the host restored both devices and their HID interfaces.
-Diagnostic 201 includes the board property, reads eleven after boot and
-works with normal xHCI DMA addressing. The temporary DMA limit and
-controller context dumps have been removed.
+Two separate faults prevented reliable host operation.
 
-PC reconnection disables the accessory regulator, restores the USB
-network and resumes charging. Droidloom remains enabled and active.
-The source converter previously measured 4.925–5.000 V under roughly
-180–205 mA of hub load.
+- The USB2 PHY disconnect threshold fell back to four. LK and the vendor
+  board configure eleven. Setting four disconnected the hub and receiver
+  within three seconds. Restoring eleven and reprobing the host restored
+  both devices. The board now supplies the existing discth property.
+- At default Rp, MT6360 briefly reported Ra instead of Rd on the active
+  CC pin after source startup. TCPM immediately detached. A bounded raw
+  capture measured pulses of 1.65–2.08 ms while VBUS remained present.
+  Deferring CC notification during three observation windows let the hub
+  enumerate in all three trials.
 
-OTG still needs reliable attachment in both USB-C orientations. The
-owner reported LED flicker and no hub in the opposite orientation.
-The Type-C trace records source attachment followed by loss of Rd about
-14 ms after SRC_READY. Cable flips overlap some captures, so those
-captures cannot establish how long an untouched connection remained
-stable. Diagnostic 202 adds the standard I2C diagnostic interface for
-controlled register comparisons. No new electrical workaround has been
-validated. Storage and sustained transfer tests remain unverified.
+The new MT6360 IRQ path rechecks the specific Ra report after 3–4 ms.
+It applies only while the external regulator is sourcing at default Rp,
+with fixed source termination and no other enabled alert pending.
+Persistent Ra still reaches TCPM. An open pin follows the existing path.
+The fix does not mask alerts, raise advertised current or disable VCONN
+protection. Diagnostic 203 includes this recheck with normal xHCI DMA
+addressing and no temporary context dumps.
 
-The kernel changes are committed separately and published on
-mainline/mt6889 through 3e778b8ca. The optional OTG profile is still a
-diagnostic configuration. A daily-use release with OTG has not yet been
-handed back. The old automatic recovery timer stays disabled.
+The kernel fixes are committed separately and published on mainline/mt6889
+through a85f0eda0698. Raw HID support is being tested separately because
+the receiver's vendor interface otherwise reports no listeners. Android
+ueventd also attempts ownership changes for host evdev nodes absent from
+its sealed input directory. That warning does not establish a host input
+failure. The directory stays isolated so Android cannot bypass compositor
+focus or receive duplicate physical keys.
 
-## Flipped-orientation investigation
+PC reconnection disables the accessory regulator, restores USB networking
+and resumes charging. Droidloom remains active. The source converter
+previously measured 4.925–5.000 V under roughly 180–205 mA of hub load.
 
-Diagnostic 202 uses the same committed kernel source as 201 and adds
-CONFIG_I2C_CHARDEV for bounded TCPC register comparisons. Droidloom
-stayed active. The receiver worked in the original orientation on 201.
-Reliable input in the flipped orientation remains unresolved.
+The optional OTG profile is still a diagnostic configuration. A daily-use
+release with OTG has not yet been handed back. Storage and sustained data
+transfers remain unverified. The old automatic recovery timer stays disabled.
 
-With the hub left untouched, raw TCPC status confirmed the active CC2
-value changing from Rd to Ra roughly 14 ms after source startup. The
-controller and host then detached. This reproduces the Type-C retry
-loop independently of the earlier cable-flip intervals.
+## Controlled comparisons
 
-A later attachment remained enumerated from uptime 1528 through 2683
-seconds. The hub reported all four ports powered, with no overcurrent
-and no downstream attachment. The mouse receiver's physical presence
-during that interval still needs owner confirmation. This interval
-establishes a sustained hub connection only.
+Diagnostic 202 added CONFIG_I2C_CHARDEV to compare TCPC behavior while
+leaving the hub untouched. Raw status reproduced active-CC loss separately
+from the earlier cable-flip intervals. Later captures showed an enumerated
+hub with four powered ports, no overcurrent and no downstream attachment.
+Those captures alone did not establish receiver operation.
 
 The following temporary comparisons did not establish an additional fix.
 Each completed test restored the changed register or normal TCPM policy.
@@ -66,13 +66,27 @@ Each completed test restored the changed register or normal TCPM policy.
 | Disable the MT6360 I2C timeout reset | Repeated active-CC loss |
 | Disable TCPC automatic idle | Repeated active-CC loss |
 | Use the vendor discharge-control combination | Repeated active-CC loss |
-| Disable automatic Rp detection before fixed-source attachment | Inconclusive because neither comparison phase reached attachment |
+| Disable automatic Rp detection before fixed-source attachment | Neither comparison phase reached attachment, so inconclusive |
+| Disable automatic Rp detection early during normal dual-role attachment | Twelve early updates, repeated active-CC loss, no hub in either baseline or the comparison |
 
-No comparison disabled VCONN overvoltage or reverse-voltage protection
-while powering the cable. No additional kernel workaround was retained.
-Wi-Fi diagnostics subsequently became unreachable, so the final alert-mask
-snapshot and worker-stack check were not collected. The temporary sleep
-inhibitor did not establish continued network availability.
+Wi-Fi diagnostics temporarily became unreachable during this work. A later
+snapshot found the Type-C worker and IRQ thread sleeping normally, with the
+expected alert mask restored. It did not establish a CPU freeze. All bounded
+sleep-target masks were removed and the original role policy was restored.
+
+## Recheck validation
+
+The host-side check compiles the actual IRQ callback against a register
+model. Immediate processing reproduces a modeled false detach. The recheck
+passes 1,048,836 combinations of source state, orientation, termination,
+CC status, alerts and I2C read errors. AddressSanitizer and UBSan also pass.
+The model cannot establish electrical timing or replace the physical test.
+
+Run the checks from the project directory.
+
+    python3 docs-mt6889/reno5pro/check-usb-cc.py
+    python3 docs-mt6889/reno5pro/check-usb-otg.py
+    python3 docs-mt6889/reno5pro/check-usb-vconn.py
 
 ## Physical test history
 

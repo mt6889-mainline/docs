@@ -22,6 +22,7 @@ pre=r'''
 typedef uint8_t u8;
 typedef uint32_t u32;
 #define BIT(n) (1U << (n))
+#define WRITE_ONCE(x,v) ((x)=(v))
 #define GENMASK(h,l) (((1U << ((h)-(l)+1))-1) << (l))
 #define FIELD_GET(mask,v) (((v) & (mask)) >> __builtin_ctz(mask))
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof((a)[0]))
@@ -130,6 +131,7 @@ pre=r'''
 #include <errno.h>
 #include <stdio.h>
 #define BIT(n) (1U << (n))
+#define WRITE_ONCE(x,v) ((x)=(v))
 #define GENMASK(h,l) (((1U << ((h)-(l)+1))-1) << (l))
 #define FIELD_GET(mask,v) (((v)&(mask)) >> __builtin_ctz(mask))
 #define container_of(p,t,m) ((t *)((char *)(p)-offsetof(t,m)))
