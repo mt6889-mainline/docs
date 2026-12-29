@@ -74,4 +74,5 @@ selects the OTG fragment and the matching embedded board tree. RENO_VIDEO=1
 and RENO_OTG=1 currently select different diagnostic board variants and
 cannot be used together. Run python3 reno5pro/check-usb-otg.py from the
 project root to check MP2650 output sequencing and injected I2C failures
-without accessing hardware. The physical mouse check remains separate.
+without accessing hardware. The physical mouse check remains separate. See [USB host bring-up](../usb.md)
+for the measured failure and current test procedure.

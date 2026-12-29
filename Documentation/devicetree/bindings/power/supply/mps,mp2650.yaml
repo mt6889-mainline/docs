@@ -11,6 +11,13 @@ maintainers:
 
 allOf:
   - $ref: power-supply.yaml#
+  - if:
+      required:
+        - usb-otg-vbus
+    then:
+      required:
+        - otg-enable-gpios
+        - input-disable-gpios
 
 properties:
   compatible:
@@ -18,6 +25,29 @@ properties:
 
   reg:
     maxItems: 1
+
+  interrupts:
+    maxItems: 1
+    description: Charger input detection interrupt.
+
+  otg-enable-gpios:
+    maxItems: 1
+    description: External OTG output gate, active when the converter sources VBUS.
+
+  input-disable-gpios:
+    maxItems: 1
+    description: Charger input isolation, active while sourcing VBUS.
+
+  usb-otg-vbus:
+    type: object
+    $ref: /schemas/regulator/regulator.yaml#
+    unevaluatedProperties: false
+    description: Optional fixed 5 V, 500 mA USB accessory supply.
+    properties:
+      regulator-min-microvolt:
+        const: 5000000
+      regulator-max-microvolt:
+        const: 5000000
 
 required:
   - compatible
