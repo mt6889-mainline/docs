@@ -72,7 +72,8 @@ The C files are compiled for the phone during the build.
 For the USB host experiment, set RENO_OTG=1 when using phonewave.sh. It
 selects the OTG fragment and the matching embedded board tree. RENO_VIDEO=1
 and RENO_OTG=1 currently select different diagnostic board variants and
-cannot be used together. Run python3 reno5pro/check-usb-otg.py from the
+cannot be used together. Run python3 docs-mt6889/reno5pro/check-usb-otg.py from the
 project root to check MP2650 output sequencing and injected I2C failures
-without accessing hardware. The physical mouse check remains separate. See [USB host bring-up](../usb.md)
+without accessing hardware. Run python3 docs-mt6889/reno5pro/check-usb-role.py
+for the MT6885 controller lifecycle and role-ordering checks. The physical mouse check remains separate. See [USB host bring-up](../usb.md)
 for the measured failure and current test procedure.

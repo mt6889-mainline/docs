@@ -6,11 +6,20 @@
 
 Release 15 provides USB peripheral mode. The optional OTG diagnostic build
 boots Denial, charges from the PC and exposes the USB network connection.
-An accessory test on diagnostic 189 detected the hub and switched the
-controller into host mode, but the hub received no usable bus power and
-no mouse appeared. OTG remains incomplete.
+Accessory power now works. The converter measured 4.925–5.000 V under
+roughly 180–205 mA of hub load. The four-port hub has enumerated, but
+receiver enumeration and mouse input still fail. OTG remains incomplete.
 
-The Type-C state machine repeatedly entered the source-attached state.
+The last physical test used diagnostic 195. Its 32-bit DMA experiment
+did not restore hub enumeration, and the host controller stopped
+responding. That restriction has been removed from the source.
+Droidloom was restored and verified running before the owner took the
+phone. The temporary recovery timer was disabled on disk and stopped.
+No subsequent build has been flashed.
+
+## Physical test history
+
+On diagnostic 189, Type-C repeatedly entered the source-attached state.
 Each attempt enabled the MP2650 regulator, then timed out after 480 ms
 because the Type-C controller did not detect VBUS. Reconnecting the PC
 restored the sink role and USB networking. This establishes accessory
@@ -28,8 +37,67 @@ high-speed connection followed by an invalid-context error. No hub or mouse
 enumerated successfully.
 
 Diagnostic 191 adds the vendor handling that disables automatic Rp detection
-in a fixed source role and restores it before DRP toggling. Its physical test
-is pending. The charger output improvement alone does not complete OTG.
+in a fixed source role and restores it before DRP toggling. The owner saw
+the hub appear, and Linux enumerated USB2.0 HUB 214b:7260 with four ports.
+The initial CC bounce and later resets still occurred. No mouse input was
+recorded.
+
+Diagnostic 192 recorded a receiver connected on hub port 4. The hub reported
+all four ports powered with no overcurrent. Keeping the hub awake did not
+resolve the problem. Port reset was followed by a disconnect, and xHCI
+reported address/context command completion 0x11, a parameter error.
+
+Diagnostic 193 synchronizes the USB PHY role with the MT6885 wrapper role.
+It also measured the converter under hub load. Output stayed near 5 V at
+roughly 180–205 mA, with good charger health. The hub still failed to
+enumerate reliably. This does not establish a PHY fix.
+
+Diagnostic 194 captures the rejected command context. Input context and
+endpoint rings were allocated above 4 GiB. Diagnostic 195 tests a 32-bit
+host DMA limit on MT6885 to distinguish an address aperture issue. Its
+physical test did not enumerate the hub, and the controller later
+timed out while stopping its command ring. This experiment was removed.
+No general xHCI error is suppressed or treated as success.
+
+## Prepared role-lifecycle change
+
+A candidate change recreates the xHCI platform child for each host session
+on the single-port MT6885 controller. It removes the host before switching
+the PHY and shared port into device mode. A fresh host probe resets xHCI
+and allocates its queues before the port generates a new connection event.
+Gadget disconnect runs while the device controller is still powered.
+Failed host creation restores device mode and balances acquired references.
+Other controller configurations retain their existing child lifetime.
+
+This uses normal driver probe and removal. It avoids reusing a removed HCD
+or exporting access to xHCI private state. The source no longer contains
+the temporary xHCI context dump or repeated converter and CC log messages.
+
+Diagnostic 198 builds and passes boot-image signature and checksum checks.
+It is saved as out/boot-denial-debug198.img and has not been flashed.
+The peripheral-only MTU3 and MP2650 objects also compile. That profile
+emits bindgen enum-forward-declaration warnings while regenerating Rust
+bindings. The changed C files compile without diagnostics.
+
+Strict patch-style checks pass. The actual C callbacks pass 2,099 offline configuration, ordering, failure and repeated
+session cases. Running the original role worker against the same ordering
+assertions reproduces its host-to-device failure. These tests model the
+driver lifecycle and do not prove that a physical hub or mouse works.
+The three callback suites also pass AddressSanitizer and UndefinedBehaviorSanitizer
+checks. LeakSanitizer is unavailable under the host execution environment,
+so leak detection was disabled for that extra run. Reference balancing is
+checked explicitly by the role test.
+
+The MT6893 reference has an explicit host stop/restart sequence and gadget
+disconnect before handing over the shared port. The MT6877 reference uses
+the unchanged upstream role worker and describes a sink/device connector.
+Its integrated charger regulator cannot replace this board's external
+MP2650 and two GPIO gates. Neither reference justifies a 32-bit DMA limit.
+
+The supplied MT6893 attempt also describes the I2C supply dependency and
+missing VBUS alert problems. Those match issues already addressed here.
+Its login-manager changes concern a different userspace setup and were
+not applied. Its proposed OTG result is still described as untested.
 
 ## Independent fixes
 
@@ -43,8 +111,11 @@ is pending. The charger output improvement alone does not complete OTG.
   restores them after a controller reset. The PC connection now reaches
   SNK_READY, and accessory attachment generates CC interrupts.
 
-These fixes are separate kernel commits. The optional charger output,
-Type-C regulator connection and board configuration remain under test.
+These fixes are separate kernel commits. The verified optional MP2650
+5 V regulator is committed as 8cbac755e. Its default behavior remains
+unchanged without the accessory-supply child in the board tree. The host
+lifecycle change, Type-C regulator connection and OTG board configuration
+remain under test and are uncommitted.
 
 ## Power control
 
@@ -76,12 +147,14 @@ and must be removed before handing back a daily-use release.
 Run the host checks from the project root.
 
     python3 docs-mt6889/reno5pro/check-usb-otg.py
+    python3 docs-mt6889/reno5pro/check-usb-role.py --baseline 8cbac755e
 
 The check compiles the actual charger and Type-C callbacks against fault
 stubs. Diagnostic 190 passed 1,488 charger cases and 65,541 Type-C cases,
 covering register preservation, startup recovery, input detection, unsafe
 attachments and injected I2C or regulator failures. This covers software
-logic only.
+logic only. The binding file has been parsed as YAML. Full dt-schema
+validation has not been run because that validator is unavailable here.
 
 The physical test records USB role, Type-C role, gadget state, charger
 state, regulator state, USB enumeration and aggregate mouse event counts.
