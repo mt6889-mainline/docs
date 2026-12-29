@@ -33,20 +33,32 @@ protection. Diagnostic 203 includes this recheck with normal xHCI DMA
 addressing and no temporary context dumps.
 
 The kernel fixes are committed separately and published on mainline/mt6889
-through a85f0eda0698. Raw HID support is being tested separately because
-the receiver's vendor interface otherwise reports no listeners. Android
-ueventd also attempts ownership changes for host evdev nodes absent from
-its sealed input directory. That warning does not establish a host input
-failure. The directory stays isolated so Android cannot bypass compositor
-focus or receive duplicate physical keys.
+through 2c0e8872ff35. Diagnostic 204 adds CONFIG_HIDRAW to the optional OTG
+profile. The Logitech 046d:c53f receiver binds all three HID interfaces and
+creates hidraw0, hidraw1 and hidraw2. Its vendor interface previously
+failed with "device has no listeners, quitting". That warning is absent
+with raw HID enabled. The owner confirmed operation, and the input monitor
+recorded 6,098 relative-motion events. This short test does not replace
+the pending longer CC2 check or exercise receiver configuration commands.
+
+Android ueventd still attempts ownership changes for host evdev nodes absent
+from its sealed input directory. The "Cannot chown /dev/input/event..."
+messages come from Android. Host evdev nodes were created and received
+input during the same attachment. The directory stays isolated so Android
+cannot bypass compositor focus or receive duplicate physical keys. No
+permissions were relaxed or host device-node bind mounts added. Android
+raw-HID visibility during an attachment was not checked.
 
 PC reconnection disables the accessory regulator, restores USB networking
 and resumes charging. Droidloom remains active. The source converter
 previously measured 4.925–5.000 V under roughly 180–205 mA of hub load.
 
-The optional OTG profile is still a diagnostic configuration. A daily-use
-release with OTG has not yet been handed back. Storage and sustained data
-transfers remain unverified. The old automatic recovery timer stays disabled.
+The optional OTG profile is still a diagnostic configuration. Diagnostic 204
+remains installed after the owner took the phone. Temporary log followers
+were stopped and the Wi-Fi diagnostic login was removed. A daily-use release
+with OTG has not yet been handed back.
+Storage and sustained data transfers remain unverified. The old automatic
+recovery timer stays disabled.
 
 ## Controlled comparisons
 

@@ -43,7 +43,7 @@ for measurements and limits.
 | System power | Suspend-to-idle with RTC and power-button wake, VCORE scaling | Deep sleep failed a diagnostic check. Automatic per-chip voltage tuning and battery life measurements remain open. |
 | Battery and thermals | Input-change notifications, charge-state reporting and reversible charging pause, cooling response on all ten CPU and GPU zones | Sustained load and battery life tests |
 | Other audio paths | Built-in media playback and recording work together | Individual earpiece, secondary microphone and wired headset routes need separate checks |
-| [USB](usb.md) | USB network, serial console and read-only storage. Hub, mouse and keyboard input observed. Owner confirms mouse operation in both orientations on diagnostic 203. | Raw HID verification, longer CC2 attachment, storage transfers and a daily-use OTG release |
+| [USB](usb.md) | USB network, serial console and read-only storage. Hub, mouse and keyboard input observed. Owner confirms mouse operation in both orientations on diagnostic 203. Raw HID interfaces bind on diagnostic 204 without the no-listeners warning. | Longer CC2 attachment, storage transfers and a daily-use OTG release |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
 | GPIO, pin control and I²C | Nine AP adapters, touch, volume keys, gauge and actuator transfers | Exercise remaining peripherals |
 | Clocks, SMI and CMDQ | Both mailboxes bind. Video clocks and arbiters cycle on demand. | Verify multimedia command execution under sustained load |
