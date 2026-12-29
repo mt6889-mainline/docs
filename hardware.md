@@ -48,7 +48,7 @@ Android was restored and the boot partition hash matched after both runs.
 | CPU interconnect (CCI) | Works | The CCI tracked both cluster votes across 520 to 1540 MHz. Build 169 also passed a [one-step CCI undervolt](power.md#what-the-handset-tests-cover) at all 16 operating points. The shared supply followed the higher of the A55 and CCI requests. |
 | PMIF and MT6315 | Works in timed tests | SPMI channel 2 controls the CPU and CCI on USID 6 and the GPU on USID 7. All CPU selector checks passed. GPU settings changed from 625 to 750 mV and back. |
 | DRAM and EMI | Works in timed tests | Build 169 exercised all five [manual rates](power.md) in both directions at each VCORE floor and checked a 16 MiB pattern after every step. Raising either CPU cluster drove DRAM from 1534 to 3733 MT/s and back. The optional [VCORE gear 2](power.md) reached 650 mV on this phone and rose to 725 mV at 3733 MT/s. |
-| Suspend | Partial | Device suspend and an RTC wake from suspend-to-idle after 4091 ms on IRQ 236 passed on boot 61. Deep sleep is unverified on this branch. |
+| Suspend | Partial | Suspend-to-idle passed RTC and power-key wake checks, including a 74.6-second interval. The owner confirmed first-tap wake to the lock screen. Release 15 uses suspend-to-idle. Deep sleep hung a diagnostic core check and remains excluded from normal operation. |
 | Display | Works | DRM v2 drives the 1080 × 2400 console and Denial. Boot 126 measured 60.22 and 90.28 Hz vblank. The owner confirmed smooth wake and direct mode changes without tearing. A full modeset briefly blanks the panel. Brightness read back as 400 and 640 on boot 61. |
 | Touch and volume keys | Works | Samsung S6SY792 touch and both volume keys delivered events on boot 28. The power key toggled the Denial screen and the user verified wake. |
 | GPU | Works in Denial | Panfrost G77 completed WRITE_VALUE jobs across runtime suspend. The clock and voltage changed between 350 MHz at 625 mV and 836 MHz at 750 mV. PanVK enumerated Mali-G77 MC9. Denial rendered at least 100 Vulkan frames with the G77 model correction. |
@@ -182,3 +182,21 @@ then multiplies by 16777619 modulo 2^32. The expected value for each copy
 of `drivers/video/logo/logo_linux_clut224.ppm` is `0x642ef53e`. The font is
 Terminus 16 by 32. The VT displays kernel messages and the initramfs check
 result. Bash input is on USB serial.
+
+## Release 15 power and charging checks
+
+Release 15 uses stock voltage offsets and restores automatic charging before
+sleep. The release image has no diagnostic login. CPU and CCI sweeps on
+builds 176 and 177 completed 320 paired frequency requests across all 16
+operating points. The timed checks reported no RCU stalls or kernel oops.
+Long-term CPU stability still needs ordinary daily use.
+
+The MP2650 supplies the live charging phase to the battery driver. An input
+interrupt starts immediate sampling followed by five 200 ms checks while
+ACOK settles. A reversible charging-pause check measured battery change
+events within 549 ms. The owner subsequently confirmed that the delayed
+charging indicator was fixed with a real cable change.
+
+USB host support is being tested in a separate OTG build. Release 15 is
+peripheral-only. Accessory detection, bus power, mouse input and reconnection
+to the PC need physical testing before the OTG build becomes a release.

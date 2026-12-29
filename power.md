@@ -160,3 +160,21 @@ automatic per-chip voltage changes remain disabled.
 Each offset has a sibling `voltage_now_uv` file. Separate reads can span a
 frequency change. The [tool](reno5pro/voltage.py) retries when it detects
 one during a sample.
+
+## Sleep and charger status in release 15
+
+Denial requests suspend-to-idle. RTC alarms and the power button woke the
+phone during diagnostic checks. The owner confirmed wake on the first
+button press. Deep sleep hung a separate diagnostic core check, so the
+installed sleep policy selects freeze and excludes hibernation.
+
+The battery status follows the MP2650 input and charge phase. Signed pack
+current remains an independent reading. Charging pause restores automatic
+charging before suspend, on invalid battery readings and on expiry. The
+input detector now triggers rapid updates when a cable changes. The owner
+confirmed that the delayed charging indicator is fixed.
+
+USB host mode is under development. The OTG supply is limited to 5 V and
+500 mA for the first accessory tests. Sourcing VBUS holds the system awake
+so the charger's existing watchdog can continue to be serviced. Disconnect
+an OTG accessory to allow system suspend.
