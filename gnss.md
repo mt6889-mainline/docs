@@ -58,7 +58,7 @@ export TMPDIR="$PWD/.work/tmp"
 PYTHONDONTWRITEBYTECODE=1 python3 docs-mt6889/reno5pro/check-opengps.py
 ```
 
-The extractor's `find()` function returned `None` for the phone's stock
+The original MT6755 extractor's `find()` function returned `None` for the phone's stock
 `vendor/lib64/libmnl.so`. The file SHA-256 is
 `b727274735c97ee4710165c907b590695a53fcc699c426d247ff5840230908a9`.
 Three occurrences of the reference firmware prefix were found, but none
@@ -69,11 +69,47 @@ identification strings. No image was downloaded to either GPS link.
 No network assistance was fetched and no location was collected. No
 boot image, service configuration or running radio service was changed.
 
+## MT6885 firmware preparation
+
+The local `opengps-mtk` branch `mt6885/native` now contains a separate
+`opengps/fw6885.py` extractor and download planner. Ghidra 12.2 analysis
+of the stock library identified three L1 and three L5 firmware variants.
+Each image is checked against its complete SHA-256 and its header word
+count. Firmware bytes and decompiled vendor code are excluded from Git.
+
+| Variant | L1 payload bytes | L1 chunks | L5 payload bytes | L5 chunks |
+| --- | --- | --- | --- | --- |
+| E1 CW | 66,352 | 81 | 36,650 | 42 |
+| E1 H | 69,808 | 50 | 36,640 | 28 |
+| E1 | 69,670 | 50 | 36,624 | 28 |
+
+These counts include the stock loader's splits for escaping `0xaa` and
+`0xde`. Both non-CW L5 variants require 28 chunks. Dividing their payload
+into 1,400-byte blocks alone would give 27. The correct variant selection
+and RF configuration for this particular phone still need verification.
+No variant is selected automatically for extraction.
+
+All six images were identified in the device-owned library and
+reassembled exactly from the planned chunks. Every encoded FE0C frame
+passed fragmented parsing and checksum checks. Maximum encoded writes
+were 1,423–1,425 bytes, below the driver's 2,048-byte limit. The full
+offline suite now passes 26 tests. Extraction CLI checks also verified
+explicit variant selection and refusal to overwrite an existing file.
+
+This command only reports metadata and never opens a device node.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 opengps-mtk/opengps/fw6885.py /path/to/stock/libmnl.so
+```
+
+The offline analysis used approximately 20 MiB including its Ghidra
+database. No phone changes were made while the owner had the handset.
+
 ## Bring-up sequence
 
-1. Identify the stock MT6885 firmware selection, image boundaries,
-   configuration and link framing. Validate extraction against the
-   original image without redistributing the firmware.
+1. Match the identified stock MT6885 firmware variants to this phone's
+   calibration and configuration. Verify link framing and the startup
+   sequence. Exact image extraction and offline chunk planning now pass.
 2. Implement a GPS data-link backend with bounded, cancellable reads and
    writes, reset detection and exclusive receiver ownership.
 3. Obtain an acknowledged firmware start and decode receiver status.
