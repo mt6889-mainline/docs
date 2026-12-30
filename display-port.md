@@ -35,6 +35,34 @@ Boot 126 uses 830 Mbps per lane for both modes. The owner confirmed smooth
 modeset still briefly blanks the display. Power use at 60 Hz has not been
 compared with the lower link rate.
 
+## Front camera and always-on display
+
+Both project 20255 display overlays give `config_mainBuiltInDisplayCutout`
+as `M -540,0 L -540,107 L -390,107 L -390,0 Z`. Android counts horizontal
+coordinates from the panel center. That path reserves the first 150 by
+107 pixels in the top left. In `my_product/build.prop`, both
+`ro.oppo.screenhole.positon` and `ro.oplus.display.screenhole.positon`
+give the smaller camera bounds `67,37:130,100`. Phonewave uses the center
+of this box at (98.5, 68.5) and a radius of 31.5 pixels on the upright
+1080 by 2400 display. Denial reads `/etc/denial/front-camera.json` at
+session startup. Check the clock and island with any manual offsets at zero.
+
+The Phonewave profile `denial/ambient-display.json` names `DSI-1` and
+`/sys/module/panel_oppo_ana6705/parameters/ambient`. Denial draws the lock
+screen frame, fades to a raw brightness of 35 and arms the switch before
+turning off scanout. The panel uses its fixed 10-nit setting while it holds
+that frame. The next prepare restores the normal oscillator and selected
+refresh rate, including on a minute update. With the switch clear, normal
+blanking sends display-off and sleep-in. Fingerprint illumination also
+forces a full blank if still active during teardown.
+
+Run `python3 docs-mt6889/reno5pro/check-ana6705-aod.py` from the workspace
+to check the callbacks against a mock DSI bus. On hardware, lock at each
+refresh rate, wait for the clock to advance, then wake by power key and
+fingerprint separately. Check for flashes and stale frames. To test normal
+blanking, disable both always-on display and fingerprint while dark. A
+successful switch write alone cannot verify the picture or power draw.
+
 ## Reproducing the display checks
 
 1. Build `arch-v2-test` with `TEST_S2IDLE=0` for continuous display. Watch
