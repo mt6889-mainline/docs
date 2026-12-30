@@ -72,7 +72,7 @@ Android was restored and the boot partition hash matched after both runs.
 | Accelerometer and gyroscope | Works on demand | The LK-staged SCP runs NanoHub. The BMI160 returned changing three-axis readings through IIO. The driver sent factory calibration for acceleration, gyro and light. Continuous streaming remains untested. |
 | Compass | Partial | The AKM09918 supplies changing magnetic field samples. The field magnitude needs investigation before using these readings for heading. |
 | Ambient light | Partial | The TCS3701 returned raw IIO readings of 712 and 1032 on boot 68. Lux conversion and automatic brightness are unverified. See the [NanoHub guide](Documentation/iio/mt6885-nanohub.rst) for units and calibration. |
-| [Native GNSS](gnss.md) | Partial | Diagnostic 207 exposes both GPS data links and the EMI node. Link open/close checks pass. Firmware startup, satellite reception, positioning and native app access remain unverified. |
+| [Native GPS L1](gnss.md) | Working | Diagnostic 207 with OpenGPS 0.2.0-1 and updated dmail. Seven satellites tracked, six orbits confirmed, 264 stable solutions and at least 260 native GeoClue updates. Absolute accuracy, L5 and release boot remain unverified. |
 | Proximity and barometer | Pending | No Linux proximity reading yet. Android's sensor list did not expose a barometer. |
 | UART and SPI | Untested | No external loopback or peripheral transfer test. |
 | Camera capture | Working | All five modules streamed at about 30 fps and produced complete JPEGs on boot 122. [Camera results](camera.md) include the active modes and limits. |

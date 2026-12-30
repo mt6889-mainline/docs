@@ -30,6 +30,7 @@ for measurements and limits.
 - Persistent UFS root, Denial lock screen at boot and Mali-G77 Vulkan rendering
 - [Goodix G3s fingerprint](fingerprint.md), confirmed working by the owner in native Denial
 - [Bottom speaker and main microphone](phonewave.md#check-the-speaker-and-microphone) with automatic speaker EQ and peak limiting
+- [Native GPS L1](gnss.md) in Denial Settings and GeoClue through dmail on diagnostic 207
 - Accelerometer and gyroscope readings on demand
 - [All five camera sensors](camera.md) deliver previews at about 30 fps and full-mode JPEGs
 - Hardware JPEG encoding and decoding, plus video engine power cycling
@@ -46,7 +47,7 @@ for measurements and limits.
 | Other audio paths | Built-in media playback and recording work together | Individual earpiece, secondary microphone and wired headset routes need separate checks |
 | [USB](usb.md) | USB network, serial console and read-only storage. Hub, mouse and keyboard input observed. Owner confirms mouse operation in both orientations on diagnostic 203. Raw HID interfaces bind on diagnostic 204 without the no-listeners warning. | Longer CC2 attachment, storage transfers and a daily-use OTG release |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
-| [Native GNSS](gnss.md) | GPS L1/L5 device nodes and link open/close tests on diagnostic 207 | MT6889 firmware startup, satellite measurements, a verified fix and native application integration |
+| [Additional GNSS capabilities](gnss.md) | Standalone GPS L1 positioning and on-demand power control | Reference accuracy, cold-start repeatability, suspend, L5 and daily-use release validation |
 | GPIO, pin control and I²C | Nine AP adapters, touch, volume keys, gauge and actuator transfers | Exercise remaining peripherals |
 | Clocks, SMI and CMDQ | Both mailboxes bind. Video clocks and arbiters cycle on demand. | Verify multimedia command execution under sustained load |
 

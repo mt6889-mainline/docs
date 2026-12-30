@@ -1,73 +1,71 @@
-# Native GNSS bring-up
+# Native GPS on the Reno5 Pro
 
 [Overview](README.md) · [Hardware results](hardware.md)
 
-## Current status
+## What works
 
-GNSS is partially implemented. Diagnostic 207 exposes `/dev/gpsdl0`,
-`/dev/gpsdl1` and `/dev/gps_emi`. Link open and close cycles have passed,
-but satellite reception and a position fix have not been demonstrated.
-The device nodes alone do not provide NMEA or a location.
+GPS L1 C/A works on the MT6889 Reno5 Pro with diagnostic boot 207,
+`opengps-mt6885 0.2.0-1` and Phonewave dmail commit `dbfc557`. Denial
+Settings reports satellite reception. The native GeoClue demo received
+positions from the phone's GPS without Android or network assistance.
+The receiver starts cold. Indoors it can hear satellites without acquiring
+enough clean data for a position.
 
-GPS must operate as an Arch Linux service independently of Droidloom.
-No positioning engine has been installed or started for this bring-up.
-The existing Android GNSS service does not establish native receiver
-support. Denial and Droidloom were both left running during this review.
+| Test | Result |
+| --- | --- |
+| Python reference under open sky | Peak 10 synchronized satellites, 7 confirmed orbits, 274 stable solutions |
+| Rust service with limited sky | Peak 5 tracked, only 2 confirmed orbits, no fix |
+| Same Rust session with open sky | Peak 7 synchronized, 6 confirmed orbits, 264 stable solutions |
+| dmail D-Bus | Sampled `fixed` with 4–5 satellites used. Returned to `searching` after loss of sky. |
+| GeoClue | At least 260 position updates. The first arrived 572 seconds into a mixed indoor and outdoor session. |
+| Release and reacquire | Two cycles with two concurrent NMEA readers. A single process served both and powered down after the last disconnect. |
+| Cellular service | Registered after the dmail restart and after the GPS tests. |
 
-## Reference review
+The time to first update includes time spent indoors. No independent
+reference was used to measure accuracy. No coordinates or raw user
+measurements are included. The full Rust session used 1.165 seconds of
+process CPU time over 20 minutes 33 seconds and peaked at 10.6 MiB of
+service memory. These measurements exclude the DSP and do not measure
+battery drain.
 
-The local `opengps-mtk` tree was reviewed at
-`c759ebdd30a5a3da8e57f39a450f2145cd8eb45c`. It contains a Python and
-NumPy positioning engine, satellite navigation message decoders,
-firmware extraction and loading, NMEA output, and a systemd service. Its
-README reports development on MT6750 with an MT6625L RF front end.
-Its supported positioning signals are GPS L1 C/A and less-tested GLONASS.
-This does not establish support for the MT6889 L5 receiver.
+## Runtime and installation
 
-The local `mt6750-connsys` tree was reviewed at `3c9b988`. Its GPS driver
-is useful for stream ownership, poll, reset notification and lifecycle
-handling. Its board power sequences, registers and LNA GPIO assignment
-belong to a different platform. Keep the MT6885 GPS data-link driver as
-the hardware reference for this phone.
+The standalone `opengps-mt6885` repository contains the Rust receiver,
+source tests, wire-format specification, units and `arch/PKGBUILD`.
+Its README describes extracting the verified L1 E1 image from an owned
+stock library. The package excludes proprietary firmware. Keep the image
+at `/var/lib/opengps-mt6885/mt6885-l1-e1.bin` with mode 0600.
 
-| Area | Reference implementation | MT6889 integration work |
-| --- | --- | --- |
-| Kernel transport | MT6750 WMT/STP GPS stream at `/dev/stpgps` | Our driver uses two GPS data links and DMA. A filename substitution does not validate their protocol. |
-| Timed reads | `select()` followed by a stream read | The current GPS data-link file operations have no poll callback. Their receive path waits internally. Add and test readiness handling or use an explicitly cancellable reader before using the existing Python transport. |
-| Firmware | One SHA-256-identified 61,440-byte MT6755 image | The stock MT6889 `libmnl.so` is not recognized by the extractor. Identify the correct L1 and L5 images and their download sequence. |
-| Clock and configuration | MT6750 FE08 fields and oscillator model | Derive MT6885 configuration and RF calibration from our stock implementation. The current co-clock ioctl returns `0x21`, while the reference board uses `1`. |
-| Measurements | FE29, FE2B and FE3B layouts from the reference receiver | Verify MT6889 replies and measurement layouts before reusing the decoders and solver. |
-| Native output | NMEA through a pseudo-terminal for gpsd | Suitable integration target once real receiver measurements and fixes work. GeoClue and application delivery need separate validation. |
+1. Boot a kernel providing `/dev/gpsdl0`. The other exposed nodes,
+   `/dev/gpsdl1` and `/dev/gps_emi`, are unused by this service.
+2. Install the receiver package and firmware, then enable
+   `opengps-mt6885.socket`. The socket starts before dmail. The receiver
+   service activates only when a location client subscribes.
+3. Use a Phonewave build with the MT6885 dmail backend. The device boot
+   build copies dmail to the boot image. On the current phone an override
+   in `/etc/systemd/system/dmail.service.d/zz-opengps-mt6885.conf` selects
+   `/usr/local/lib/opengps-mt6885/dmail` without flashing. Remove this
+   override when switching to a boot image with the updated service. A
+   dmail restart interrupts cellular service briefly.
+4. In Denial Settings open Location, or run a native GeoClue app. The
+   existing dmail socket `/run/dmail/nmea.sock` supplies GGA and RMC to
+   GeoClue. The private `/run/opengps-mt6885/location.sock` supplies the
+   receiver's binary reports to dmail. The location interface is
+   `org.dmail.Location1` at `/org/dmail`.
 
-The `mt6750-connsys` legacy `gps-up.sh` example uses an old stock Android
-engine in a chroot. The open Python engine in `opengps-mtk` is the
-candidate for a native implementation. Neither example has been
-deployed on this phone.
-
-## Checks performed on December 30, 2026
-
-All 17 `opengps-mtk` test functions passed on the Arch x86-64 host using
-NumPy 2.5.3. These use synthetic inputs and cover the stream codec,
-navigation message decoding, almanac and position solvers. The host
-lacked pytest, so the check below ran the fixture-free test functions
-through Python's standard unittest runner. ARM64 execution remains open.
-The phone currently has Python but no NumPy.
+Use these commands to check status without printing a position.
 
 ```sh
-export TMPDIR="$PWD/.work/tmp"
-PYTHONDONTWRITEBYTECODE=1 python3 docs-mt6889/reno5pro/check-opengps.py
+for field in State SatellitesTracked SatellitesUsed; do
+    busctl get-property org.dmail /org/dmail org.dmail.Location1 "$field"
+done
+journalctl -b -u opengps-mt6885.service -o cat
 ```
 
-The original MT6755 extractor's `find()` function returned `None` for the phone's stock
-`vendor/lib64/libmnl.so`. The file SHA-256 is
-`b727274735c97ee4710165c907b590695a53fcc699c426d247ff5840230908a9`.
-Three occurrences of the reference firmware prefix were found, but none
-matched the supported image hash. A shared prefix is insufficient to
-choose an image or its size. The library includes MT6885 L1 and L5 DSP
-identification strings. No image was downloaded to either GPS link.
-
-No network assistance was fetched and no location was collected. No
-boot image, service configuration or running radio service was changed.
+`off` is normal without subscribers. `unavailable` means dmail could not
+select or reach the receiver. Check the actual running dmail binary,
+GPSDL device, local firmware and systemd socket. A second GPSDL open and
+close can interrupt the original owner. Use the shared service instead.
 
 ## MT6885 firmware preparation
 
@@ -83,48 +81,29 @@ count. Firmware bytes and decompiled vendor code are excluded from Git.
 | E1 H | 69,808 | 50 | 36,640 | 28 |
 | E1 | 69,670 | 50 | 36,624 | 28 |
 
-These counts include the stock loader's splits for escaping `0xaa` and
-`0xde`. Both non-CW L5 variants require 28 chunks. Dividing their payload
-into 1,400-byte blocks alone would give 27. The correct variant selection
-and RF configuration for this particular phone still need verification.
-No variant is selected automatically for extraction.
+The supported configuration uses the E1 L1 image, ioctl 11 returning
+`0x21` for co-clock buffer 2 and a 26 MHz reference. The ROM accepts
+FE08 followed by 50 acknowledged FE0C transfers. The service handles
+FE42 temperature, FE29 measurements, FE2B navigation and FE2C clock
+reports. FE05 reset returns the DSP from WORK to RST and then OFF on
+close. This sequence passed on the phone.
 
-The stock daemon's clock conversion was also traced. The observed kernel
-flag `0x21` means GPS co-clock on buffer 2 and becomes initialization
-mode byte `0xfe`. This is a configuration mapping. The reference frequency
-and RF calibration still need validation against the device.
+## Tests and limitations
 
-All six images were identified in the device-owned library and
-reassembled exactly from the planned chunks. Every encoded FE0C frame
-passed fragmented parsing and checksum checks. Maximum encoded writes
-were 1,423–1,425 bytes, below the driver's 2,048-byte limit. The full
-offline suite now passes 26 tests. Extraction CLI checks also verified
-explicit variant selection and refusal to overwrite an existing file.
-
-This command only reports metadata and never opens a device node.
+Run the Rust tests in the standalone tree and the Python tests from the
+workspace root. Both suites use synthetic data. The Python reference is
+based on the MT6750 OpenGPS engine. Its original STP device transport
+and the MT6750 board power sequence are unsuitable for MT6885 GPSDL.
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 opengps-mtk/opengps/fw6885.py /path/to/stock/libmnl.so
+export TMPDIR="$PWD/.work/tmp"
+(cd opengps-mt6885 && cargo test --locked)
+PYTHONDONTWRITEBYTECODE=1 python3 docs-mt6889/reno5pro/check-opengps.py
+(cd phonewave/services/modem/dmail && cargo test --locked --lib)
 ```
 
-The offline analysis used approximately 20 MiB including its Ghidra
-database. No phone changes were made while the owner had the handset.
-
-## Bring-up sequence
-
-1. Match the identified stock MT6885 firmware variants to this phone's
-   calibration and configuration. Verify link framing and the startup
-   sequence. Exact image extraction and offline chunk planning now pass.
-2. Implement a GPS data-link backend with bounded, cancellable reads and
-   writes, reset detection and exclusive receiver ownership.
-3. Obtain an acknowledged firmware start and decode receiver status.
-   Verify continued Wi-Fi, Bluetooth and cellular operation.
-4. Validate satellite measurements and navigation messages. Reuse the
-   solver only after checking their units, timebase and layouts.
-5. Test a satellite-derived fix and repeatability outdoors, then serve
-   NMEA through gpsd and validate native application access.
-6. Package the engine for Arch ARM64 with controlled activation and
-   cleanup. Test idle power, suspend, resume and restart behavior.
-
-Keep precise coordinates and raw location captures out of public logs
-and progress messages. Start without network assistance.
+Six Rust receiver tests, 36 Python tests and 225 dmail library tests
+passed. Remaining checks include known-point accuracy, repeated outdoor
+cold starts, movement, suspend and resume, battery use and a boot with
+the integrated release image. L5 and additional constellations are
+outside the current implementation.
