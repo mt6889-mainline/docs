@@ -50,6 +50,13 @@ second receiver cannot start, OpenGPS releases both links and retries L1.
 | Common clock check | 75 of 76 receiver updates shared an exact tick. The initial difference was 2 ms. |
 | 0.3.2-1, receiver restarts | Four reports per session for OGP2, OGP1 and OGP2 in sequence. The receiver stopped after each disconnect. |
 | 0.3.2-1, L5 device hidden in an isolated test | The same client received four valid L1-only OGP2 reports. The receiver stopped normally. |
+| 0.3.2-1 with the Reno device profile, about six minutes outdoors | Six L1 satellites, four confirmed orbits, 145 stable solutions and 145 GeoClue updates. Ten dmail samples included L5. Cellular service stayed registered at both checks. |
+
+The profile test included indoor time before and after the outdoor interval.
+Across the entire session, 740 of 741 updates had identical clock ticks.
+There were 13 L5 lock reports and 12 paired measurements. Three pairs
+agreed within 100 m, one within 30 m. No satellite had two consecutive
+seconds within 100 m. The receiver switched off after the client exited.
 
 dmail exposes one entry per signal in `Satellites`. A satellite with two
 signals adds one to `SatellitesTracked`. Only signals that contributed to
