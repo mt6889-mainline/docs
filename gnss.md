@@ -89,6 +89,11 @@ into 1,400-byte blocks alone would give 27. The correct variant selection
 and RF configuration for this particular phone still need verification.
 No variant is selected automatically for extraction.
 
+The stock daemon's clock conversion was also traced. The observed kernel
+flag `0x21` means GPS co-clock on buffer 2 and becomes initialization
+mode byte `0xfe`. This is a configuration mapping. The reference frequency
+and RF calibration still need validation against the device.
+
 All six images were identified in the device-owned library and
 reassembled exactly from the planned chunks. Every encoded FE0C frame
 passed fragmented parsing and checksum checks. Maximum encoded writes
