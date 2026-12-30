@@ -56,6 +56,30 @@ bits shared with other powered-down domains. Compare the state before and
 after the three codec power cycles. A permanent power vote would hide the
 idle transition that needs verification.
 
+## Wi-Fi shows as disconnected in Settings
+
+The Reno exposes two stations on one radio. Settings reads the first
+wireless interface and lists access points from both. An active connection
+on the other interface can appear in Quick Settings alone. Joining can also
+fail when the access point belongs to a different station.
+
+The Reno's Phonewave boot tail installs
+`/run/NetworkManager/conf.d/80-cph2201-wifi.conf` before NetworkManager
+starts. Run `nmcli -f DEVICE,STATE device` to check that wlan0 is connected
+and wlan1 is unmanaged. The USB gadget keeps its existing policy. Check
+`NetworkManager --print-config` if another file overrides the list.
+
+The boot config leaves saved profiles alone. To move an old profile pinned
+to wlan1, select its UUID locally in `nmcli connection show`. Set `uuid` to
+that value. These commands briefly interrupt Wi-Fi, so use a local terminal
+or a USB console.
+
+```sh
+sudo nmcli connection modify uuid "$uuid" connection.interface-name wlan0
+sudo nmcli connection up uuid "$uuid" ifname wlan0
+nmcli device wifi rescan ifname wlan0
+```
+
 ## Peripherals
 
 - **Wi-Fi** — Check Conninfra binding, calibration, DMA allocation,

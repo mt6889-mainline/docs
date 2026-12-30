@@ -66,7 +66,7 @@ Android was restored and the boot partition hash matched after both runs.
 | Torch | Works | The owner confirmed light output on the handset. |
 | Notification LED | Absent | The owner confirmed the handset has no notification LED. |
 | Vibration | Failing | On I²C9 the AW8697 identified itself, verified RAM contents and returned state 0x7 for an 80 ms request. No pulse was felt on boot 94. |
-| Wi-Fi | Working | Gen4m received beacons in both bands. On boot 98 the installed system used wlan1 as its internet route and pacman downloaded repository databases. |
+| Wi-Fi | Working | Gen4m received beacons in both bands. With the [single-station configuration](troubleshooting.md#wi-fi-shows-as-disconnected-in-settings), the saved connection moved to wlan0 and two new scans returned 28 and 30 access points. NetworkManager reported the active profile and all access points on the same interface. |
 | Radio power management | Partial | On boots 85 and 86, the test changed and restored the nl80211 power-save setting on each interface cycle. No AHB RX sleep protection errors appeared. Connected suspend and actual power draw remain untested. |
 | Bluetooth audio | Works | The owner confirmed audio playback. On boot 86 hci0 also reported LE features during a Wi-Fi scan. Bluetooth file transfer remains untested. |
 | Accelerometer and gyroscope | Works on demand | The LK-staged SCP runs NanoHub. The BMI160 returned changing three-axis readings through IIO. The driver sent factory calibration for acceleration, gyro and light. Continuous streaming remains untested. |
