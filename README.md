@@ -28,6 +28,7 @@ for measurements and limits.
 - Suspend-to-idle with RTC and power-button wake
 - Charger and battery status updates on input changes, confirmed by the owner
 - Persistent UFS root, Denial lock screen at boot and Mali-G77 Vulkan rendering
+- [Goodix G3s fingerprint](fingerprint.md), confirmed working by the owner in native Denial
 - [Bottom speaker and main microphone](phonewave.md#check-the-speaker-and-microphone) with automatic speaker EQ and peak limiting
 - Accelerometer and gyroscope readings on demand
 - [All five camera sensors](camera.md) deliver previews at about 30 fps and full-mode JPEGs
@@ -37,7 +38,6 @@ for measurements and limits.
 
 | Component | What works | What remains |
 | --- | --- | --- |
-| [Fingerprint](fingerprint.md) | Goodix G3s reader detection, trusted native PIN verification, image capture and panel illumination on diagnostic 207 | Enrollment stops partway through. Matching and unlock remain unverified |
 | Camera experience | Upright main, selfie and 0.6× views, main autofocus | Colour, noise, auxiliary app controls and 60 fps |
 | [Hardware video encoding](video.md) | H.264 Baseline and HEVC Main each passed 366 frames on diagnostic build 156 | Only 320 × 256 keyframes so far. Other sizes, inter frames and app integration remain open. Releases 11 and 12 omit this driver. |
 | Startup stability | Fixed a Wi-Fi lockup and shortened the CPU clock switch during Droidloom startup. | Verify long-term stability. Earlier freezes lack a backtrace from the affected CPU. |

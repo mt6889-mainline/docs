@@ -1,9 +1,9 @@
 # Goodix G3s fingerprint bring-up
 
 The CPH2201 uses a Goodix G3s optical sensor. Diagnostic 207 exposes it
-to fprintd and native Denial Settings. Capture runs and several samples
-are accepted. Enrollment currently stops partway through. Matching and
-unlock remain unverified.
+to fprintd and native Denial Settings. The owner now reports fingerprint
+fully working on this build. The status is working with owner confirmation.
+No enrollment criteria were relaxed for this result.
 
 ## Verified on December 30, 2026
 
@@ -18,8 +18,8 @@ unlock remain unverified.
 | Helper regression tests | All 17 ordinary tests pass on the host and ARM64 handset. The optional live compositor discovery test also passes |
 | Finger capture | Signed app processes real images and accepts several samples |
 | Illumination enable and restoration on hardware | Repeated acquisition transitions complete, with restoration logged after each contact |
-| Enrollment | Incomplete. Duplicate-area responses precede a signed-app cancellation |
-| Matching and fingerprint unlock | Not yet verified |
+| Enrollment and fingerprint use | Owner reports fully working after the earlier failed attempts |
+| Extended rejection, rotation and suspend tests | Not yet recorded separately |
 
 The current root filesystem has a locally rebuilt fingerprint helper and
 G3s worker. The previous executables are preserved under
@@ -118,13 +118,15 @@ No rejected or incomplete template is reported as successfully enrolled.
 
 Factory calibration parameters and the base image load successfully.
 The initial algorithm packet matches the handset's stock G3 HAL. The
-cause of the final registration check failure remains under investigation.
+earlier attempts failed the final registration check. The owner subsequently
+reported fingerprint fully working without a further capture-setting change
+or a change to the signed app's acceptance criteria. The exact cause of the
+earlier failures has not been established.
 
 ## Remaining validation
 
-1. Complete enrollment with a physical finger in native Denial Settings.
-2. Resolve sample coverage and the final registration check failure.
-3. Verify a match, rejection of a different finger and PIN fallback.
-4. Check locked-screen wake, rotation, repeated attempts and suspend.
-5. Build and install the complete updated Arch package and a release
-   boot image after the physical tests pass.
+1. Record separate checks for a different finger and PIN fallback.
+2. Check locked-screen wake, rotation, repeated attempts and suspend.
+3. Build and install the complete updated Arch package and a release
+   boot image. The present confirmation applies to diagnostic 207 with
+   the locally installed helper and G3s worker updates.

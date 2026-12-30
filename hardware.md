@@ -77,7 +77,7 @@ Android was restored and the boot partition hash matched after both runs.
 | Camera capture | Working | All five modules streamed at about 30 fps and produced complete JPEGs on boot 122. [Camera results](camera.md) include the active modes and limits. |
 | Camera quality | Partial | Main autofocus works. Main, selfie and ultrawide are upright. Colour calibration, noise and fringing remain open. |
 | Cellular service | Works | The SIM registered on 4G without a radio restart on boots 138–140. The owner confirmed 5G, mobile data, voice calls and SMS. [Radio setup and polling](phonewave.md#check-cellular-registration) recover from an early rejection. VoLTE and long-term signal stability remain unverified. |
-| Fingerprint | Deferred | No functional test on this kernel. |
+| [Fingerprint](fingerprint.md) | Working, owner-confirmed | Goodix G3s capture and panel illumination run on diagnostic 207. The owner reports fingerprint fully working after enrollment retries. The extended rejection, rotation and suspend test matrix remains unrecorded. |
 
 ## Interpreting power results
 
