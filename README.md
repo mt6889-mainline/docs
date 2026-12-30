@@ -46,6 +46,7 @@ for measurements and limits.
 | Other audio paths | Built-in media playback and recording work together | Individual earpiece, secondary microphone and wired headset routes need separate checks |
 | [USB](usb.md) | USB network, serial console and read-only storage. Hub, mouse and keyboard input observed. Owner confirms mouse operation in both orientations on diagnostic 203. Raw HID interfaces bind on diagnostic 204 without the no-listeners warning. | Longer CC2 attachment, storage transfers and a daily-use OTG release |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
+| [Native GNSS](gnss.md) | GPS L1/L5 device nodes and link open/close tests on diagnostic 207 | MT6889 firmware startup, satellite measurements, a verified fix and native application integration |
 | GPIO, pin control and I²C | Nine AP adapters, touch, volume keys, gauge and actuator transfers | Exercise remaining peripherals |
 | Clocks, SMI and CMDQ | Both mailboxes bind. Video clocks and arbiters cycle on demand. | Verify multimedia command execution under sustained load |
 
@@ -55,7 +56,7 @@ for measurements and limits.
 - **Hardware video decoding** has no frame output yet. H.264, HEVC and VP9 sequence headers parse successfully.
 
 **Unverified** features include VoLTE, Bluetooth file
-transfer, proximity, GPS, UART and SPI. Long-term cellular
+transfer, proximity, UART and SPI. Long-term cellular
 stability needs more observation. Barometer presence remains uncertain.
 The handset has no notification LED.
 
@@ -78,6 +79,7 @@ that still have Android userdata.
 | Compare the two display paths or check refresh rates | [Display port](display-port.md) |
 | Interpret sensor units and calibration | [NanoHub IIO guide](Documentation/iio/mt6885-nanohub.rst) |
 | Check fingerprint detection, native PIN setup and remaining tests | [Fingerprint bring-up](fingerprint.md) |
+| Check the native GPS transport and positioning engine work | [GNSS bring-up](gnss.md) |
 | Find a host utility or initramfs test | [Tool reference](reno5pro/README.md) |
 | Review device tree schemas and related implementations | [Bindings](Documentation/devicetree/bindings/) and [port references](references.md) |
 
