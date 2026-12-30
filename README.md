@@ -47,7 +47,7 @@ for measurements and limits.
 | Other audio paths | Built-in media playback and recording work together | Individual earpiece, secondary microphone and wired headset routes need separate checks |
 | [USB](usb.md) | USB network, serial console and read-only storage. Hub, mouse and keyboard input observed. Owner confirms mouse operation in both orientations on diagnostic 203. Raw HID interfaces bind on diagnostic 204 without the no-listeners warning. | Longer CC2 attachment, storage transfers and a daily-use OTG release |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
-| [Additional GNSS capabilities](gnss.md) | Standalone GPS L1 positioning and on-demand power control | Reference accuracy, cold-start repeatability, suspend, L5 and daily-use release validation |
+| [Additional GNSS capabilities](gnss.md) | GPS L1 positioning, on-demand power control and intermittent L5 signal reports | Sustained L5 tracking, dual-band positioning, reference accuracy, suspend and release validation |
 | GPIO, pin control and I²C | Nine AP adapters, touch, volume keys, gauge and actuator transfers | Exercise remaining peripherals |
 | Clocks, SMI and CMDQ | Both mailboxes bind. Video clocks and arbiters cycle on demand. | Verify multimedia command execution under sustained load |
 
