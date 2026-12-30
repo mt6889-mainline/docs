@@ -37,6 +37,7 @@ for measurements and limits.
 
 | Component | What works | What remains |
 | --- | --- | --- |
+| [Fingerprint](fingerprint.md) | Goodix G3s reader detection, trusted native PIN verification, image capture and panel illumination on diagnostic 207 | Enrollment stops partway through. Matching and unlock remain unverified |
 | Camera experience | Upright main, selfie and 0.6× views, main autofocus | Colour, noise, auxiliary app controls and 60 fps |
 | [Hardware video encoding](video.md) | H.264 Baseline and HEVC Main each passed 366 frames on diagnostic build 156 | Only 320 × 256 keyframes so far. Other sizes, inter frames and app integration remain open. Releases 11 and 12 omit this driver. |
 | Startup stability | Fixed a Wi-Fi lockup and shortened the CPU clock switch during Droidloom startup. | Verify long-term stability. Earlier freezes lack a backtrace from the affected CPU. |
@@ -54,7 +55,7 @@ for measurements and limits.
 - **Hardware video decoding** has no frame output yet. H.264, HEVC and VP9 sequence headers parse successfully.
 
 **Unverified** features include VoLTE, Bluetooth file
-transfer, proximity, GPS, UART, SPI and fingerprint. Long-term cellular
+transfer, proximity, GPS, UART and SPI. Long-term cellular
 stability needs more observation. Barometer presence remains uncertain.
 The handset has no notification LED.
 
@@ -76,6 +77,7 @@ that still have Android userdata.
 | Test VENC0 and check the decoder status | [Hardware video](video.md) |
 | Compare the two display paths or check refresh rates | [Display port](display-port.md) |
 | Interpret sensor units and calibration | [NanoHub IIO guide](Documentation/iio/mt6885-nanohub.rst) |
+| Check fingerprint detection, native PIN setup and remaining tests | [Fingerprint bring-up](fingerprint.md) |
 | Find a host utility or initramfs test | [Tool reference](reno5pro/README.md) |
 | Review device tree schemas and related implementations | [Bindings](Documentation/devicetree/bindings/) and [port references](references.md) |
 
