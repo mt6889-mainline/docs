@@ -16,6 +16,10 @@ if [[ ${RENO_DISPLAY:-lk} == phonewave ]]; then
         [[ ${RENO_VIDEO:-0} != 1 ]] || { echo 'Choose either OTG or multimedia' >&2; return 1; }
         export RENO_DTB=mt6885-oppo-reno5pro-otg
     fi
+    if [[ ${RENO_PERIPHERALS:-0} == 1 ]]; then
+        [[ ${RENO_OTG:-0} == 1 ]] || { echo 'The peripherals profile requires OTG' >&2; return 1; }
+        export RENO_DTB=mt6885-oppo-reno5pro-peripherals
+    fi
 elif [[ ${RENO_DISPLAY:-lk} == v2 ]]; then
     export RENO_BUILD="$ROOT/.work/vendor" RENO_DTB=mt6885-oppo-reno5pro-v2
 elif [[ ${RENO_DISPLAY:-lk} == video ]]; then
