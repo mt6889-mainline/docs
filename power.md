@@ -189,6 +189,29 @@ kept all eight CPUs online and finished with zero suspend failures, RCU
 stalls and kernel oopses. AOD remained enabled, and Denial, Droidloom and
 Wi-Fi were active after the checks.
 
+The first unplugged check on diagnostic 219 exposed a separate automatic
+sleep blocker. Both charger inputs went offline and the Type-C partner
+disappeared, but the gadget remained configured with USB network carrier
+up. The USB sleep inhibitor consequently stayed held throughout the
+600-second interval. No CPU entered suspend-to-idle. The gauge fell by
+18 mAh during that awake interval. This coarse reading is unsuitable as
+a standby power figure.
+
+Diagnostic 220 fixes MT6885 role detachment in the kernel. It disconnects
+the gadget and stops its MAC when the external Type-C controller reports
+no role. Reattachment starts device mode again. System resume leaves a
+detached gadget disconnected. Other controllers retain their existing
+default-role behavior. The USB inhibitor service needs no workaround.
+
+With the normal services running, unplugging diagnostic 220 changed the
+gadget to `not attached`, cleared USB carrier and released its sleep
+inhibitor. Denial then requested suspend automatically. All eight CPU
+sleep counters increased, timekeeping recorded 44.7 seconds asleep and
+USB networking returned on cable insertion. The ambient switch remained
+enabled. Suspend failures, RCU stalls and kernel oopses stayed at zero.
+The owner deferred the longer battery measurement, so battery-drain
+improvement remains unmeasured.
+
 Use [check-sleep.py](reno5pro/check-sleep.py) on the phone to read the
 sleep policy and CPU idle support. `--interval 120` compares counters
 across two minutes of elapsed time, including any intervening sleep.
@@ -205,6 +228,15 @@ comparing the owner's normal configuration.
 
 Run `python3 -IB docs-mt6889/reno5pro/test-sleep.py` from the workspace
 on the host to check the counter parser with synthetic data.
+
+Run `python3 -IB docs-mt6889/reno5pro/test-mtu3-role.py` on the host to
+compile the actual USB role and sleep callbacks against mock hardware.
+The fixture checks 5,136 attachment, detachment, host, fallback, power
+management and failure cases. `--sanitize` adds address and undefined
+behavior checks. Both runs pass with the fixed source. Testing the
+preceding kernel revision with `--revision aba97fc36` reproduces the
+stale gadget connection assertion. The tests keep their temporary build
+files under the workspace's `.work/usb-disconnect-tests` directory.
 
 ## Charger status
 

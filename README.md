@@ -25,7 +25,7 @@ for measurements and limits.
 - Wi-Fi internet access and repository downloads under Denial
 - SIM detection, automatic 4G registration, 5G, mobile data, voice calls and SMS
 - Bluetooth audio and the torch
-- [Suspend-to-idle](power.md#supported-sleep-policy) with RTC, power-button and modem wake
+- [Suspend-to-idle](power.md#supported-sleep-policy) with automatic sleep after USB removal, RTC, power-button and modem wake
 - Charger and battery status updates on input changes, confirmed by the owner
 - Persistent UFS root, Denial lock screen at boot and Mali-G77 Vulkan rendering
 - [Goodix G3s fingerprint](fingerprint.md), confirmed working by the owner in native Denial

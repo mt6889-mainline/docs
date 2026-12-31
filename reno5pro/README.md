@@ -53,6 +53,13 @@ under the normal account. [check-sleep.py](check-sleep.py) reads the
 sleep policy and compares CPU idle and interrupt counters without
 changing settings or requesting suspend. See the
 [sleep policy](../power.md#supported-sleep-policy) for its limits.
+
+[test-mtu3-role.py](test-mtu3-role.py) compiles the actual kernel USB role
+and sleep callbacks against [mock hardware](test-mtu3-role.c) on the host.
+It checks detach, reconnect, host handover and failure recovery. Pass
+`--sanitize` for address and undefined-behavior checks, or `--revision`
+with a kernel commit to test that version. Temporary builds stay in the
+workspace's `.work/usb-disconnect-tests` directory.
 Run [check-audio.py](check-audio.py) with
 `--play` to [measure the speaker and main mic](../phonewave.md#check-the-speaker-and-microphone).
 The tools below run in the earlier test ramdisk.
