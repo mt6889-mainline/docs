@@ -1,7 +1,7 @@
 # Local Arch Linux ARM camera packages. Sources remain in their own repositories.
 pkgbase=mt6889-camera
 pkgname=(braun braun-cph2201 denial-app-camera)
-pkgver=2026.12.31.r1096
+pkgver=2027.01.01.r1107
 pkgrel=1
 arch=(aarch64)
 license=(MIT GPL-3.0-or-later Apache-2.0)
