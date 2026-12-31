@@ -1,9 +1,18 @@
 # Goodix G3s fingerprint bring-up
 
-The CPH2201 uses a Goodix G3s optical sensor. Diagnostic 207 exposes it
-to fprintd and native Denial Settings. The owner now reports fingerprint
-fully working on this build. The status is working with owner confirmation.
-No enrollment criteria were relaxed for this result.
+The CPH2201 uses a Goodix G3s optical sensor. Diagnostic 207 exposed it
+to fprintd and native Denial Settings. The owner confirmed enrollment and
+unlock. Diagnostic 210 also supports waking from the always-on display.
+The enrollment criteria are unchanged.
+
+## Waking from the always-on display
+
+The [display-off event fix](display-port.md#display-off-completion-and-fingerprint-wake)
+on boot 210 removed the five-second wait. In a sample of 15 contacts
+from the always-on display, 13 reached a verification result. Two contacts
+were cancelled after 165 ms and 120 ms. Both restored normal illumination
+within 5 ms of cancellation. The next contact reached a result in each
+case. A completed comparison alone does not establish a match.
 
 ## Verified on December 30, 2026
 
@@ -24,8 +33,8 @@ No enrollment criteria were relaxed for this result.
 The current root filesystem has a locally rebuilt fingerprint helper and
 G3s worker. The previous executables are preserved under
 `/var/lib/mt6889-bringup/`. This deployment did not rebuild the complete
-`fingerprint-phonewave` Arch package. Diagnostic 207 remains installed
-in boot. The helper update persists in userdata.
+`fingerprint-phonewave` Arch package. The helper update persists in
+userdata across boot image changes.
 
 ## Native PIN setup
 

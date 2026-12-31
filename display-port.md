@@ -63,6 +63,29 @@ fingerprint separately. Check for flashes and stale frames. To test normal
 blanking, disable both always-on display and fingerprint while dark. A
 successful switch write alone cannot verify the picture or power draw.
 
+### Display-off completion and fingerprint wake
+
+On boot 209 the owner confirmed the clock, wake and camera placement.
+During the first 32 display-off transitions, Denial waited five seconds
+each time for a missing DRM event. Fingerprint requests in that window
+could expire. The v2 driver processes planes only for active CRTCs, so a
+disable event stayed on the inactive CRTC state after scanout stopped.
+
+Kernel commit `4beb4b4e9` sends the outstanding event after vblank stops.
+An active modeset still reports its first new frame through the normal
+vblank path. With Denial 0.7.15 on boot 210, the first 21 display-off
+requests completed in 54–80 ms with no timeouts. This measures the DRM
+request itself and excludes the shell animation before the request.
+
+To check a future build, lock the phone, use the fingerprint reader soon
+after the clock appears and let the clock refresh at least once. Check
+the compositor log for a completion after each display-off request.
+
+```sh
+journalctl -b _COMM=deniald --no-pager -o cat |
+    grep -E 'KMS finished powering off|KMS never said|fingerprint local illumination'
+```
+
 ## Reproducing the display checks
 
 1. Build `arch-v2-test` with `TEST_S2IDLE=0` for continuous display. Watch
