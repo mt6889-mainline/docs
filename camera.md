@@ -10,56 +10,82 @@ Separate app controls for those two are unconfirmed.
 
 ## Current camera work
 
-The target is a clean, usable image with stable colour, focus and frame
-delivery. Four colour modules now have AWB illuminant references and colour
-matrices extracted from their local tuning libraries. The importer checks
-record layouts, signed Q9 coefficients and neutral-grey preservation. No
-vendor executable code is used. Per-unit lens shading is still absent.
-The profiles have been accepted by the running service, but their appearance
-still needs a visual check in daylight, indoor light and a dim scene.
+The installed Arch Linux ARM packages are `2027.01.01.r1107-1` for
+`braun`, `braun-cph2201` and `denial-app-camera`. Diagnostic boot 223 adds
+the matching full-resolution sensor format. Use that kernel with this
+package set or newer counterparts so both agree on the mode format.
+The packaged service runs
+`/usr/bin/braun`, with no temporary executable override.
 
-Phonewave is updated through upstream `e00f05d`, with the existing local
-history preserved. Camera app sources include the upstream Pro controls,
-HDR, Fast, Night and DRO capture, manual exposure and white balance, focus
-controls, RAW/DNG, overlays, MP4 recording, pause/resume and video snapshots.
-These features need a device regression check with the newly built package.
-The optional Hexagon NPU path is not supported on MT6885.
+The CPU performs exact preview binning for normal main, selfie and
+ultrawide modes. Vulkan handles their colour processing and denoising.
+The full-resolution preview and still ISP use Vulkan. This division made
+Camera use noticeably smoother for the owner. Colour matrices and AWB
+references for four modules come from local tuning data. Per-unit lens
+shading and further visual quality checks remain open.
 
 | Path | Measured result | Remaining check |
 | --- | --- | --- |
-| Main capture at 2304 × 1296 | 59.99 fps, no kernel sequence gaps | Long recording and thermal stability |
-| Main processed portrait preview at 324 × 576 | 59.99 fps, 16.7 ms median interval | Saved MP4 frame cadence and appearance |
-| Selfie capture at 3280 × 2464 | 59.99 fps with coherent capture buffers | Processing fast enough for 60 fps delivery |
-| Selfie full-quality preview at 616 × 820 | About 30 fps with the sensor at 60 fps | GPU processing optimization |
-| Ultrawide, macro and monochrome | Existing approximately 30 fps paths | No 60 fps mode advertised |
+| Main normal preview | 578 × 770 at about 30 fps | Longer use and visual quality |
+| Main reduced-mode preview | 324 × 576 at about 60 fps | Longer recording and audio synchronization |
+| Main 64 MP preview | Full 9248 × 6936 sensor readout, 693 × 924 processed view at about 10 fps | Visual colour confirmation and sustained use |
+| Main 64 MP JPEG | Nonblank 6936 × 9248 image, about 19 seconds after shutter | Visual detail, colour and noise |
+| Selfie full-quality preview | 616 × 820 at about 30 fps | Processed 60 fps delivery |
+| Ultrawide, macro and monochrome | About 30 fps | No 60 fps mode advertised |
 
-The main 60 fps mode is a reduced sensor mode. Its current processed
-preview is below HD resolution. The Camera app records processed preview
-frames, so the sensor size does not imply a 2304 × 1296 recording. Colour
-processing and noise reduction remain enabled in the final local build.
-An experimental faster selfie preview was not accepted as a verified mode.
+### 64 MP mode
 
-The app now queries device video modes, changes sensor timing before
-recording and waits for the new stream before starting its encoder. It
-restores the normal photo stream on stop, cancel, hide or camera switch.
-Unsupported frame rates produce an error. The device profile currently
-advertises only the verified main-camera 60 fps mode.
+Camera offers a **64 MP mode** setting and displays the active mode and
+expected JPEG dimensions. The OV64B uses the vendor full-resolution
+on-sensor remosaic sequence. The 64,144,128 output pixels come from real
+9248 × 6936 sensor readout. Normal mode bins to 4624 × 3468. The sensor
+full mode runs at about 15 fps, with processed preview around 10 fps.
+The owner chose to retain this full-mode preview.
 
-Portrait video-call work is on Droidloom branch
-`fix/portrait-camera-streams`. The patch keeps Android buffer dimensions,
-mount orientation, focus coordinates and JPEG orientation consistent. All
-27 camera-core tests pass, including rotated RGBA and four YUV layouts,
-selfie mirroring and buffer padding. The Android provider binary and an
-actual portrait video call still need testing. The affected app has not
-been identified yet. Native Linux video-call behaviour is unverified.
+Changing both readout flips corrected the full-mode orientation but also
+changed its Bayer phase. Reporting BGGR for that RGGB stream swapped red
+and blue, as the owner observed. Boot 223 reports RGGB for full readout
+and BGGR for both binned modes. Braun now carries the negotiated phase
+through the receiver, preview statistics, demosaic and saved image.
+No colour-matrix or saturation adjustment was used for that correction.
+The owner confirmed correct colours and upright 64 MP preview after installation.
 
-No kernel flash was needed for these sensor-rate tests. The existing
-drivers already expose the needed modes and blanking controls. Live tests
-stopped when the owner took the phone. The new app, packaged service and
-orientation patch have not been installed. The previous temporary service
-override is under `/run` and disappears on reboot. The four `/etc/braun`
-colour overrides persist, with previous files backed up under
-`/var/lib/phonewave-camera/backup/`.
+A full still takes about 19 seconds to process and save. While that still
+is developing, its preview is temporarily limited to 4 fps. Normal idle
+64 MP preview remains about 10 fps. Large compute passes are split into
+bounded submissions to stay within the GPU watchdog limit. Earlier
+unsplit passes could return a completed but blank JPEG after a cancelled
+GPU job. The corrected capture produced a nonblank full-size JPEG with
+no GPU timeout. Peak service memory during full capture was about 1.8 GiB.
+The capture allocation budget allows two full-size buffers, with a
+one-buffer fallback on allocation failure. The board CMA allowance is
+384 MiB. These allocation changes did not increase the measured preview
+rate.
+
+An initial post-boot full-mode stream stopped with a sensor-frame timeout.
+The next stream, a full capture, two more full/normal mode-switch cycles
+and an empty shader-cache run passed. The timeout has not been reproduced.
+Longer startup observation remains open.
+
+### Other features and limits
+
+Phonewave includes upstream camera changes through `e00f05d`. Camera has
+Pro controls, HDR, Fast, Night and DRO capture, manual exposure and white
+balance, focus controls, RAW/DNG, overlays, MP4 recording, pause/resume and
+video snapshots. Both stills and previews retain colour processing and
+noise reduction. The optional Hexagon NPU path is unsupported on MT6885.
+
+The main 60 fps path currently records processed 324 × 576 preview frames.
+A 2304 × 1296 sensor mode does not imply an HD recording. The app changes
+sensor timing before recording and waits for a new preview frame before
+starting the encoder. Unsupported rates return an error. Only the verified
+main-camera 60 fps mode is advertised by the device profile.
+
+Portrait video-call work remains on Droidloom branch
+`fix/portrait-camera-streams`. Its 27 camera-core tests pass, covering
+rotation, selfie mirroring, RGBA, four YUV layouts, row padding, focus
+coordinates and JPEG metadata. The Android provider has not been rebuilt
+and installed with that patch. Portrait calls remain unverified.
 
 ### Local build and packages
 
@@ -69,9 +95,10 @@ package keeps the boot tail GPU environment and selects the packaged
 `/usr/bin/braun`. Otherwise an older board service override would keep
 running the boot tail binary after a pacman upgrade. Package-owned profiles
 go under `/usr/share/braun/calibration`. Manual `/etc/braun` overrides take
-priority, followed by packaged profiles and the boot tail. The test copies
-in `/etc/braun` need checking during installation so they do not hide future
-package updates. No boot partition or user media is modified.
+priority, followed by packaged profiles and the boot tail. Matching earlier test colour overrides were archived during installation.
+Different manual calibration is preserved. Package installation does not
+modify user media. The full-resolution sensor changes required a separate
+boot-only fastboot flash.
 
 For a native Arch Linux ARM build, place the source repositories beside
 this docs repository and run `makepkg` in `reno5pro/camera-packages`.
@@ -111,10 +138,10 @@ The release ramdisk omits the diagnostic key.
 
 ## Use the phone terminal
 
-Close Camera first. Use the tools paired with the running kernel. The
-December root filesystem has an older copy of braunctl.
+Close Camera first. Use the installed package tools paired with the
+current service.
 
-    ctl=/usr/lib/modules/$(uname -r)/libexec/braunctl
+    ctl=/usr/bin/braunctl
     "$ctl" cameras
     "$ctl" list
     "$ctl" fps imx615

@@ -39,7 +39,7 @@ for measurements and limits.
 
 | Component | What works | What remains |
 | --- | --- | --- |
-| Camera experience | Upright main, selfie and 0.6× views, main autofocus, reduced-resolution rear preview at 60 fps | Visual colour/noise checks, 60 fps recording, selfie processing and portrait calls |
+| Camera experience | Five sensors, main autofocus, reduced-resolution rear preview at 60 fps, full 64 MP main capture | Visual colour/noise checks, 64 MP startup validation, longer recording, selfie processing and portrait calls |
 | [Hardware video encoding](video.md) | H.264 Baseline and HEVC Main each passed 366 frames on diagnostic build 156 | Only 320 × 256 keyframes so far. Other sizes, inter frames and app integration remain open. Releases 11 and 12 omit this driver. |
 | Startup stability | Fixed a Wi-Fi lockup and shortened the CPU clock switch during Droidloom startup. | Verify long-term stability. Earlier freezes lack a backtrace from the affected CPU. |
 | Power characterization | CPU idle, VCORE scaling and supported suspend-to-idle | Battery life measurements and automatic per-chip voltage tuning remain open. |

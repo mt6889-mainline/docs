@@ -77,8 +77,8 @@ Android was restored and the boot partition hash matched after both runs.
 | [GPS L5](gnss.md#l5-reception) | Partial | The second receiver reports intermittent L5 locks through the Phonewave device profile. Positions still use L1. |
 | Proximity and barometer | Pending | No Linux proximity reading yet. Android's sensor list did not expose a barometer. |
 | UART and SPI | Untested | No external loopback or peripheral transfer test. |
-| Camera capture | Working | All five modules streamed at about 30 fps and produced complete JPEGs on boot 122. [Camera results](camera.md) include the active modes and limits. |
-| Camera quality | Partial | Main autofocus works and the main, selfie and ultrawide are upright. Four AWB/CCM profiles are prepared. Their appearance, noise and fringing need visual checks. |
+| Camera capture | Working | All five modules preview and produce JPEGs. The January 1 package retains about 30 fps normal previews. Boot 223 adds a nonblank 6936 × 9248 main JPEG and about 10 fps full-mode preview. [Camera results](camera.md) include limits and a full-mode startup timeout under investigation. |
+| Camera quality | Partial | Main autofocus works and the main, selfie and ultrawide are upright. Four AWB/CCM profiles are installed. The full-mode Bayer phase is corrected in boot 223. Appearance, noise and fringing still need visual checks. |
 | Camera 60 fps | Partial | Main raw and reduced-resolution processed preview reached 59.99 fps. The selfie sensor also reaches 59.99 fps, with processing still around 30 fps. App recording and portrait calls need device validation. |
 | Cellular service | Works | The SIM registered on 4G without a radio restart on boots 138–140. The owner confirmed 5G, mobile data, voice calls and SMS. [Radio setup and polling](phonewave.md#check-cellular-registration) recover from an early rejection. VoLTE and long-term signal stability remain unverified. |
 | [Fingerprint](fingerprint.md) | Working, owner-confirmed | Goodix G3s enrollment and unlock work. Boot 210 restored brightness after all 17 contacts, including two cancellations. The extended rejection, rotation and suspend tests remain unrecorded. |
