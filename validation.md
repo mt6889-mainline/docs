@@ -252,6 +252,22 @@ waits 21 seconds before reporting, and a backtrace request can hold up
 journal delivery for another ten seconds. The first message timestamp
 is later than the start of the fault.
 
+### Check display buffer allocation on resume
+
+Run [check-scanout.py](reno5pro/check-scanout.py) as root on the phone
+with debugfs mounted. With no options it counts full-size Denial buffers
+and reads free contiguous memory. On an idle test phone, use
+`--allocate` to hold enough additional DRM objects for two complete sets
+of nine buffers. It never takes over the display or reads pixel data.
+Closing the DRM file releases the private handles even if a request fails.
+
+Build 212 had 160 MiB of contiguous memory. After the staged core test,
+the compositor repeatedly failed to allocate 2,573 contiguous pages at a
+time. On build 213 with 256 MiB, nine existing buffers and nine temporary
+ones fit together with 56,944 KiB free. Check the kernel journal after a
+sleep cycle for allocation errors and confirm that the lock screen responds.
+A successful allocation alone cannot verify the visible screen.
+
 ### Check Wi-Fi notifications during Android startup
 
 Use a kernel containing `07f0c69ad` or its equivalent. On the phone, with
