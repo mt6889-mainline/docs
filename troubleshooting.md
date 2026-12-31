@@ -80,6 +80,34 @@ sudo nmcli connection up uuid "$uuid" ifname wlan0
 nmcli device wifi rescan ifname wlan0
 ```
 
+## WPA3 gets stuck on Connecting
+
+If Settings lists the correct access point but a repeat join stalls, check
+the supplicant journal for `No PMK set for PTK derivation`. On the affected
+kernel, Gen4m could reuse a cached identifier after the supplicant had
+discarded the corresponding entry. The access point accepted association
+but the connection failed before address assignment.
+
+Kernel commit `a907c6b60` clears that station's cache on local SAE
+disconnect. The Phonewave single-station setting handles which interface
+Settings displays. Neither change requires a dispatcher hook or a change
+to the network's security settings.
+
+To repeat the check from a USB console, set `uuid` to the currently
+connected WPA3 profile. These commands briefly interrupt Wi-Fi.
+
+```sh
+sudo nmcli device disconnect wlan0
+sleep 1.5
+sudo nmcli --wait 10 connection up uuid "$uuid" ifname wlan0
+sudo wpa_cli -i wlan0 status | grep -E '^(wpa_state|key_mgmt|pmf)='
+```
+
+Expect `COMPLETED`, `SAE` and `pmf=1`. Boot 209 passed four joins with
+pauses of 1.5, 0, 0.25 and 1.5 seconds. Each join recorded a new PMKSA
+entry before connecting. A radio toggle, a switch to a different network
+and two scan refreshes also completed.
+
 ## Peripherals
 
 - **Wi-Fi** — Check Conninfra binding, calibration, DMA allocation,
