@@ -1,0 +1,2 @@
+# Preserve literal context and mail delimiters in exported source patches.
+reno5pro/camera-packages/patches/*.patch -whitespace

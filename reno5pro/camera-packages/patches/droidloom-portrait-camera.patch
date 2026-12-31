@@ -1,0 +1,591 @@
+From c85f72da5e31b4b23e3f06161eec3482f5f2477b Mon Sep 17 00:00:00 2001
+From: miyoubiix <dayesofficial@gmail.com>
+Date: Thu, 31 Dec 2026 21:06:34 +0800
+Subject: [PATCH] camera: keep portrait sensor buffers and Android orientation
+ consistent
+
+Use a fixed host preview and rotate portrait phone frames into a landscape sensor coordinate system. Keep stream sizes, active arrays, focus points, mirroring and JPEG orientation aligned. Convert directly while sampling RGBA and YUV buffers without a rotated intermediate image.
+
+All 27 camera-core tests pass on the host. Android provider compilation and live portrait video calls still need device validation.
+---
+ .../droidloom-camera-service/src/main.rs      |  21 ++-
+ android/camera/droidloom-camera/src/braun.rs  |  14 +-
+ .../droidloom-camera/src/characteristics.rs   |  53 ++++---
+ android/camera/droidloom-camera/src/frame.rs  | 147 ++++++++++++++++--
+ android/camera/droidloom-camera/src/lib.rs    |   1 +
+ android/camera/droidloom-camera/src/sensor.rs |  70 +++++++++
+ docs/contracts/runtime-layout-v1.md           |   8 +
+ 7 files changed, 265 insertions(+), 49 deletions(-)
+ create mode 100644 android/camera/droidloom-camera/src/sensor.rs
+
+diff --git a/android/camera/droidloom-camera-service/src/main.rs b/android/camera/droidloom-camera-service/src/main.rs
+index c0cd3a6..31db132 100644
+--- a/android/camera/droidloom-camera-service/src/main.rs
++++ b/android/camera/droidloom-camera-service/src/main.rs
+@@ -71,7 +71,7 @@ use droidloom_camera::characteristics::{
+     MAX_ZOOM, characteristics, default_request, stream_sizes,
+ };
+ use droidloom_camera::control::Control;
+-use droidloom_camera::exif;
++use droidloom_camera::{exif, sensor};
+ use droidloom_camera::frame::{self, Plane, Source, Target};
+ use droidloom_camera::metadata::Metadata;
+ use droidloom_camera::roster::{Change, Roster};
+@@ -388,6 +388,9 @@ impl Braun {
+             _ => return Err("the device broker answered something else".into()),
+         };
+         let socket = SeqPacket::from_owned_fd(fd).map_err(|error| error.to_string())?;
++        socket
++            .send_record(&braun::Request::FixedPreview.encode(), &[])
++            .map_err(|error| error.to_string())?;
+         socket
+             .send_record(&braun::Request::Open(camera.id.clone()).encode(), &[])
+             .map_err(|error| error.to_string())?;
+@@ -559,6 +562,7 @@ impl Worker {
+                 braun.send(&braun::Request::Zoom(zoom.min(MAX_ZOOM)), &[]);
+             }
+             if let Some((x, y)) = actions.focus {
++                let (x, y) = sensor::focus(&self.camera, (x, y));
+                 braun.send(&braun::Request::Focus(x, y), &[]);
+             }
+         }
+@@ -597,7 +601,7 @@ impl Worker {
+                 let buffer_size = configured.map_or(0, |stream| stream.buffer_size);
+                 let photo_size = configured.and_then(|stream| stream.photo_size);
+                 let degrees = Control::jpeg_orientation(&settings);
+-                let orientation = exif::orientation(degrees);
++                let orientation = exif::orientation(sensor::jpeg_orientation(&self.camera, degrees));
+                 if let Err(output) = self.shoot(frame_number, output, buffer_size, photo_size, orientation) {
+                     eprintln!("droidloom camera {}: braun was not asked for a photo", self.camera.id);
+                     errors.push(output.stream);
+@@ -630,7 +634,9 @@ impl Worker {
+                         };
+                         // Android's buffers are what the sensor sees; braun
+                         // mirrors the front camera's preview.
+-                        frame::fill(&source, &mut target, mirrored).is_ok()
++                        frame::fill_sensor(
++                            &source, &mut target, mirrored, sensor::orientation(&self.camera) == 90,
++                        ).is_ok()
+                     }) == Ok(true)
+                 });
+             if !filled {
+@@ -766,10 +772,10 @@ fn check_stream(camera: &Camera, stream: &Stream) -> Option<Configured> {
+     let size = (u32::try_from(stream.width).ok()?, u32::try_from(stream.height).ok()?);
+     let format = stream.format.0;
+     if format == tags::format::BLOB {
+-        let full = size == (camera.width, camera.height);
++        let full = size == sensor::size(camera);
+         return (full || stream_sizes(camera).contains(&size)).then_some(Configured {
+             blob: true,
+-            photo_size: (!full).then_some(size),
++            photo_size: (!full).then(|| sensor::upright_size(camera, size)),
+             buffer_size: usize::try_from(stream.bufferSize).unwrap_or(0),
+         });
+     }
+@@ -1005,7 +1011,10 @@ impl ICameraDevice for Device {
+             shared: shared.clone(),
+             callback: callback.clone(),
+             camera: self.camera.clone(),
+-            control: Control::new(self.camera.width, self.camera.height, self.camera.lens),
++            control: {
++                let (width, height) = sensor::size(&self.camera);
++                Control::new(width, height, self.camera.lens)
++            },
+             braun: None,
+             next_shot: 1,
+             lost: false,
+diff --git a/android/camera/droidloom-camera/src/braun.rs b/android/camera/droidloom-camera/src/braun.rs
+index 7b201f0..7ce3778 100644
+--- a/android/camera/droidloom-camera/src/braun.rs
++++ b/android/camera/droidloom-camera/src/braun.rs
+@@ -11,6 +11,8 @@ pub const MAX_MESSAGE: usize = 4096;
+ pub enum Request {
+     /// Open camera `id`, closing the one open.
+     Open(String),
++    /// Keep host frames fixed in the camera's natural mount orientation.
++    FixedPreview,
+     /// Close the camera.
+     Close,
+     /// Focus on this point of the preview, 0 to 1 across and down.
+@@ -70,6 +72,7 @@ impl Request {
+                 out.push(1);
+                 out.extend_from_slice(id.as_bytes());
+             }
++            Request::FixedPreview => out.extend_from_slice(&[14, 1, 0, 0]),
+             Request::Close => out.push(2),
+             Request::Focus(x, y) => {
+                 out.push(3);
+@@ -148,12 +151,10 @@ mod tests {
+     fn requests_match_braun() {
+         assert_eq!(Request::Open("imx890".into()).encode(), b"\x01imx890");
+         assert_eq!(Request::Close.encode(), [2]);
++        assert_eq!(Request::FixedPreview.encode(), [14, 1, 0, 0]);
+         assert_eq!(Request::Zoom(2.0).encode(), [4, 0, 0, 0, 0x40]);
+         assert_eq!(Request::Shoot(7, None).encode(), [5, 7, 0, 0, 0]);
+-        assert_eq!(
+-            Request::Shoot(7, Some((1440, 1080))).encode(),
+-            [5, 7, 0, 0, 0, 0xa0, 5, 0, 0, 0x38, 4, 0, 0]
+-        );
++        assert_eq!(Request::Shoot(7, Some((1440, 1080))).encode(), [5, 7, 0, 0, 0, 0xa0, 5, 0, 0, 0x38, 4, 0, 0]);
+         assert_eq!(Request::Release(2).encode(), [6, 2, 0, 0, 0]);
+         let focus = Request::Focus(0.25, 0.75).encode();
+         assert_eq!(focus[0], 3);
+@@ -179,10 +180,7 @@ mod tests {
+             frame.extend_from_slice(&word.to_le_bytes());
+         }
+         frame.extend_from_slice(&(1u64 << 40).to_le_bytes());
+-        assert_eq!(
+-            Reply::decode(&frame),
+-            Some(Reply::Frame { slot: 1, width: 768, height: 1024, sequence: 1 << 40 })
+-        );
++        assert_eq!(Reply::decode(&frame), Some(Reply::Frame { slot: 1, width: 768, height: 1024, sequence: 1 << 40 }));
+         assert_eq!(Reply::decode(b"\x05\0\0\0\0taken"), Some(Reply::Failed(0, "taken".into())));
+         assert_eq!(Reply::decode(&[4, 9, 0, 0, 0]), Some(Reply::Saved(9)));
+         assert_eq!(Reply::decode(&[2, 1]), None);
+diff --git a/android/camera/droidloom-camera/src/characteristics.rs b/android/camera/droidloom-camera/src/characteristics.rs
+index 32a69b8..91f50be 100644
+--- a/android/camera/droidloom-camera/src/characteristics.rs
++++ b/android/camera/droidloom-camera/src/characteristics.rs
+@@ -1,7 +1,7 @@
+ //! What Android is told about a braun camera: a LIMITED, backward
+-//! compatible camera whose frames come upright, so its sensor orientation
+-//! is 0, with braun's auto exposure, white balance and focus behind 3A
+-//! modes that are always on.
++//! compatible camera with a stable sensor orientation. Portrait host frames
++//! become landscape sensor buffers with a 90 degree mount correction, with
++//! braun's auto exposure, white balance and focus behind the Android 3A modes.
+ //!
+ //! Zoom is a crop region, which the camera service also derives from
+ //! `CONTROL_ZOOM_RATIO`. Every YUV and private size is scaled from braun's
+@@ -11,6 +11,7 @@
+ use droidloom_device_protocol::{Camera, Facing};
+ 
+ use crate::metadata::Metadata;
++use crate::sensor;
+ use crate::tags::{self, af_mode, format, intent};
+ 
+ /// The most digital zoom.
+@@ -24,9 +25,8 @@ pub const PIPELINE_DEPTH: u8 = 4;
+ /// The focus sweep's length, in frames, that results report as scanning.
+ pub const FOCUS_SCAN_FRAMES: u32 = 10;
+ 
+-/// Sizes offered for preview, video and image analysis, both ways round:
+-/// the camera is upright, so an app holding the phone upright asks for
+-/// portrait ones.
++/// Candidate stream sizes in sensor coordinates. Portrait phone cameras
++/// offer landscape sizes and report their mount correction to Android.
+ const STREAM_SIZES: [(u32, u32); 14] = [
+     (1080, 1920),
+     (1080, 1440),
+@@ -53,15 +53,20 @@ const MAIN_WIDTH_MM: f32 = 5.5;
+ 
+ /// The sizes `camera` streams in YUV and private formats.
+ pub fn stream_sizes(camera: &Camera) -> Vec<(u32, u32)> {
++    let (sensor_width, sensor_height) = sensor::size(camera);
+     STREAM_SIZES
+         .into_iter()
+-        .filter(|&(width, height)| width <= camera.width && height <= camera.height)
++        .filter(|&(width, height)| width <= sensor_width && height <= sensor_height)
++        .filter(|&(width, height)| sensor::orientation(camera) == 0 || width >= height)
+         .collect()
+ }
+ 
+ fn physical_size(camera: &Camera) -> [f32; 2] {
+     #[allow(clippy::cast_precision_loss)]
+-    [camera.width as f32 * PITCH_MM, camera.height as f32 * PITCH_MM]
++    {
++        let (width, height) = sensor::size(camera);
++        [width as f32 * PITCH_MM, height as f32 * PITCH_MM]
++    }
+ }
+ 
+ /// The camera's focal length, its field of view relative to the main one.
+@@ -147,7 +152,8 @@ fn as_i32(keys: &[u32]) -> Vec<i32> {
+ /// The static metadata of `camera`.
+ pub fn characteristics(camera: &Camera) -> Metadata {
+     let mut out = Metadata::new();
+-    let (width, height) = (int(camera.width), int(camera.height));
++    let (width, height) = sensor::size(camera);
++    let (width, height) = (int(width), int(height));
+     // Off and fast, whatever is asked: braun processes as it does.
+     out.set_u8(tags::COLOR_CORRECTION_AVAILABLE_ABERRATION_MODES, &[0, 1]);
+     // Off and auto.
+@@ -229,7 +235,7 @@ pub fn characteristics(camera: &Camera) -> Metadata {
+     out.set_i64(tags::SCALER_AVAILABLE_STALL_DURATIONS, &stalls);
+     // Centre only.
+     out.set_u8(tags::SCALER_CROPPING_TYPE, &[0]);
+-    out.set_i32(tags::SENSOR_ORIENTATION, &[0]);
++    out.set_i32(tags::SENSOR_ORIENTATION, &[i32::from(sensor::orientation(camera))]);
+     out.set_i32(tags::SENSOR_AVAILABLE_TEST_PATTERN_MODES, &[0]);
+     out.set_i32(tags::SENSOR_INFO_ACTIVE_ARRAY_SIZE, &[0, 0, width, height]);
+     out.set_i32(tags::SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE, &[0, 0, width, height]);
+@@ -298,7 +304,8 @@ pub fn default_request(camera: &Camera, template: i32) -> Option<Metadata> {
+     out.set_f32(tags::LENS_FOCAL_LENGTH, &[focal_length(camera)]);
+     out.set_u8(tags::LENS_OPTICAL_STABILIZATION_MODE, &[0]);
+     out.set_u8(tags::NOISE_REDUCTION_MODE, &[1]);
+-    out.set_i32(tags::SCALER_CROP_REGION, &[0, 0, int(camera.width), int(camera.height)]);
++    let (width, height) = sensor::size(camera);
++    out.set_i32(tags::SCALER_CROP_REGION, &[0, 0, int(width), int(height)]);
+     out.set_i32(tags::SENSOR_TEST_PATTERN_MODE, &[0]);
+     out.set_u8(tags::STATISTICS_FACE_DETECT_MODE, &[0]);
+     out.set_u8(tags::STATISTICS_LENS_SHADING_MAP_MODE, &[0]);
+@@ -320,7 +327,8 @@ mod tests {
+         let listed = metadata.i32s(tags::REQUEST_AVAILABLE_CHARACTERISTICS_KEYS).unwrap();
+         let present = as_i32(&metadata.tags().collect::<Vec<_>>());
+         assert_eq!(listed, present);
+-        assert_eq!(metadata.i32s(tags::SENSOR_INFO_ACTIVE_ARRAY_SIZE).unwrap(), [0, 0, 3072, 4096]);
++        assert_eq!(metadata.i32s(tags::SENSOR_INFO_ACTIVE_ARRAY_SIZE).unwrap(), [0, 0, 4096, 3072]);
++        assert_eq!(metadata.i32s(tags::SENSOR_ORIENTATION).unwrap(), [90]);
+         let request = default_request(&back, 1).unwrap();
+         let keys = metadata.i32s(tags::REQUEST_AVAILABLE_REQUEST_KEYS).unwrap();
+         for tag in request.tags() {
+@@ -333,25 +341,32 @@ mod tests {
+     fn sizes_fit_the_sensor() {
+         let front = camera(Facing::Front, 1728, 2304, false);
+         let sizes = stream_sizes(&front);
+-        assert!(sizes.contains(&(1080, 1920)));
+-        assert!(!sizes.contains(&(1920, 1080)));
++        assert!(!sizes.contains(&(1080, 1920)));
++        assert!(sizes.contains(&(1920, 1080)));
+         let metadata = characteristics(&front);
+         assert_eq!(metadata.u8(tags::LENS_FACING), Some(0));
++        assert_eq!(metadata.i32s(tags::SENSOR_ORIENTATION).unwrap(), [90]);
+         let configurations = metadata.i32s(tags::SCALER_AVAILABLE_STREAM_CONFIGURATIONS).unwrap();
+         assert_eq!(configurations.len(), (sizes.len() * 3 + 1) * 4);
+         assert!(configurations.chunks(4).any(|entry| entry == [format::BLOB, 1440, 1080, 0]));
+-        assert_eq!(&configurations[configurations.len() - 4..], &[format::BLOB, 1728, 2304, 0]);
++        assert_eq!(&configurations[configurations.len() - 4..], &[format::BLOB, 2304, 1728, 0]);
+         assert_eq!(default_request(&front, 2).unwrap().u8(tags::CONTROL_AF_MODE), Some(af_mode::OFF));
+     }
+ 
+     #[test]
+     fn templates() {
+         let back = camera(Facing::Back, 3072, 4096, true);
+-        assert_eq!(
+-            default_request(&back, 3).unwrap().u8(tags::CONTROL_AF_MODE),
+-            Some(af_mode::CONTINUOUS_VIDEO)
+-        );
++        assert_eq!(default_request(&back, 3).unwrap().u8(tags::CONTROL_AF_MODE), Some(af_mode::CONTINUOUS_VIDEO));
+         assert!(default_request(&back, 5).is_none());
+         assert!(default_request(&back, 6).is_none());
+     }
++
++    #[test]
++    fn external_camera_metadata_preserves_its_native_orientation() {
++        let camera = camera(Facing::External, 1728, 2304, false);
++        let metadata = characteristics(&camera);
++        assert_eq!(metadata.i32s(tags::SENSOR_ORIENTATION).unwrap(), [0]);
++        assert_eq!(metadata.i32s(tags::SENSOR_INFO_ACTIVE_ARRAY_SIZE).unwrap(), [0, 0, 1728, 2304]);
++        assert!(stream_sizes(&camera).contains(&(1080, 1920)));
++    }
+ }
+diff --git a/android/camera/droidloom-camera/src/frame.rs b/android/camera/droidloom-camera/src/frame.rs
+index ce0c6e3..25f50dd 100644
+--- a/android/camera/droidloom-camera/src/frame.rs
++++ b/android/camera/droidloom-camera/src/frame.rs
+@@ -95,28 +95,37 @@ struct Sampler<'a> {
+     columns: Vec<(usize, u32)>,
+     rows: Vec<(usize, u32)>,
+     flip: bool,
++    rotate_ccw: bool,
+ }
+ 
+ impl Sampler<'_> {
++    #[inline]
++    fn offset(&self, x: usize, y: usize) -> usize {
++        let (x, y) = if self.rotate_ccw { (self.source.width - 1 - y, x) } else { (x, y) };
++        let x = if self.flip { self.source.width - 1 - x } else { x };
++        (y * self.source.width + x) * 4
++    }
++
+     /// R, G, B of output pixel (`x`, `y`).
+     #[inline]
+     fn rgb(&self, x: usize, y: usize) -> [u32; 3] {
+-        let x = if self.flip { self.columns.len() - 1 - x } else { x };
+         let (x0, wx) = self.columns[x];
+         let (y0, wy) = self.rows[y];
+-        let x1 = (x0 + 1).min(self.source.width - 1);
+-        let y1 = (y0 + 1).min(self.source.height - 1);
+-        let row0 = y0 * self.source.width * 4;
+-        let row1 = y1 * self.source.width * 4;
++        let (limit_x, limit_y) = if self.rotate_ccw {
++            (self.source.height, self.source.width)
++        } else {
++            (self.source.width, self.source.height)
++        };
++        let x1 = (x0 + 1).min(limit_x - 1);
++        let y1 = (y0 + 1).min(limit_y - 1);
++        let (p00, p01, p10, p11) = (self.offset(x0, y0), self.offset(x1, y0), self.offset(x0, y1), self.offset(x1, y1));
+         let bgra = self.source.bgra;
+         let mut rgb = [0; 3];
+         for (channel, out) in rgb.iter_mut().enumerate() {
+             // BGRA: blue first.
+             let index = 2 - channel;
+-            let top = u32::from(bgra[row0 + x0 * 4 + index]) * (256 - wx)
+-                + u32::from(bgra[row0 + x1 * 4 + index]) * wx;
+-            let bottom = u32::from(bgra[row1 + x0 * 4 + index]) * (256 - wx)
+-                + u32::from(bgra[row1 + x1 * 4 + index]) * wx;
++            let top = u32::from(bgra[p00 + index]) * (256 - wx) + u32::from(bgra[p01 + index]) * wx;
++            let bottom = u32::from(bgra[p10 + index]) * (256 - wx) + u32::from(bgra[p11 + index]) * wx;
+             *out = (top * (256 - wy) + bottom * wy + (1 << 15)) >> 16;
+         }
+         rgb
+@@ -152,6 +161,17 @@ fn plane_fits(plane: Plane, row_bytes: usize, rows: usize, length: usize) -> boo
+ /// # Errors
+ /// [`Unfilled`] for a format it does not write or planes that do not fit.
+ pub fn fill(source: &Source<'_>, target: &mut Target<'_>, flip: bool) -> Result<(), Unfilled> {
++    fill_sensor(source, target, flip, false)
++}
++
++/// Fills an Android sensor buffer. When `rotate_ccw` is true, sample the
++/// upright source through a counter-clockwise quarter turn, without making
++/// an intermediate image. Android must advertise SENSOR_ORIENTATION=90.
++/// `flip` undoes braun's selfie mirroring before this turn.
++///
++/// # Errors
++/// [`Unfilled`] for unsupported formats or invalid buffer bounds.
++pub fn fill_sensor(source: &Source<'_>, target: &mut Target<'_>, flip: bool, rotate_ccw: bool) -> Result<(), Unfilled> {
+     let (width, height) = (target.width, target.height);
+     if width == 0
+         || height == 0
+@@ -161,12 +181,15 @@ pub fn fill(source: &Source<'_>, target: &mut Target<'_>, flip: bool) -> Result<
+     {
+         return Err(Unfilled::Bounds);
+     }
+-    let (left, top, seen_x, seen_y) = crop(source.width, source.height, width, height);
++    let (sensor_width, sensor_height) =
++        if rotate_ccw { (source.height, source.width) } else { (source.width, source.height) };
++    let (left, top, seen_x, seen_y) = crop(sensor_width, sensor_height, width, height);
+     let sampler = Sampler {
+         source,
+-        columns: axis(width, left, seen_x, source.width),
+-        rows: axis(height, top, seen_y, source.height),
++        columns: axis(width, left, seen_x, sensor_width),
++        rows: axis(height, top, seen_y, sensor_height),
+         flip,
++        rotate_ccw,
+     };
+     let length = target.memory.len();
+     let (chroma_width, chroma_height) = (width.div_ceil(2), height.div_ceil(2));
+@@ -203,10 +226,7 @@ pub fn fill(source: &Source<'_>, target: &mut Target<'_>, flip: bool) -> Result<
+                 return Err(Unfilled::Bounds);
+             }
+             let row_bytes = if semi { chroma_width * 2 } else { chroma_width };
+-            if !target.planes[1..planes]
+-                .iter()
+-                .all(|plane| plane_fits(*plane, row_bytes, chroma_height, length))
+-            {
++            if !target.planes[1..planes].iter().all(|plane| plane_fits(*plane, row_bytes, chroma_height, length)) {
+                 return Err(Unfilled::Bounds);
+             }
+             for cy in 0..chroma_height {
+@@ -254,6 +274,101 @@ mod tests {
+         bgra.repeat(width * height)
+     }
+ 
++    fn portrait_chart() -> Vec<u8> {
++        let mut frame = Vec::new();
++        for y in 0..6u8 {
++            for x in 0..4u8 {
++                frame.extend_from_slice(&[20 + x * 15, 30 + y * 25, 40 + x * 20 + y * 5, 255]);
++            }
++        }
++        frame
++    }
++
++    #[test]
++    fn sensor_rgba_then_android_mount_correction_restores_every_pixel() {
++        let frame = portrait_chart();
++        let source = Source { bgra: &frame, width: 4, height: 6 };
++        for mirror in [false, true] {
++            let mut memory = vec![0; 6 * 4 * 4];
++            let planes = [Plane { offset: 0, stride: 24 }];
++            let mut target =
++                Target { fourcc: fourcc::ARGB8888, width: 6, height: 4, planes: &planes, memory: &mut memory };
++            fill_sensor(&source, &mut target, mirror, true).unwrap();
++            for y in 0..6 {
++                for x in 0..4 {
++                    // Android rotates the virtual sensor buffer clockwise.
++                    let sensor_offset = ((3 - x) * 6 + y) * 4;
++                    let original_x = if mirror { 3 - x } else { x };
++                    let original = (y * 4 + original_x) * 4;
++                    assert_eq!(&memory[sensor_offset..sensor_offset + 4], &frame[original..original + 4]);
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn sensor_yuv_layouts_keep_rotation_chroma_order_and_row_padding() {
++        let frame = portrait_chart();
++        let source = Source { bgra: &frame, width: 4, height: 6 };
++        for format in [fourcc::NV12, fourcc::NV21, fourcc::YUV420, fourcc::YVU420] {
++            for mirror in [false, true] {
++                let semi = matches!(format, fourcc::NV12 | fourcc::NV21);
++                let planes = if semi {
++                    vec![Plane { offset: 0, stride: 8 }, Plane { offset: 32, stride: 8 }]
++                } else {
++                    vec![
++                        Plane { offset: 0, stride: 8 },
++                        Plane { offset: 32, stride: 4 },
++                        Plane { offset: 40, stride: 4 },
++                    ]
++                };
++                let mut memory = vec![0xa5; 48];
++                let mut target = Target { fourcc: format, width: 6, height: 4, planes: &planes, memory: &mut memory };
++                fill_sensor(&source, &mut target, mirror, true).unwrap();
++                let rgb = |x, y| {
++                    let sx = if mirror { y } else { 3 - y };
++                    let at = (x * 4 + sx) * 4;
++                    [u32::from(frame[at + 2]), u32::from(frame[at + 1]), u32::from(frame[at])]
++                };
++                for y in 0..4 {
++                    for x in 0..6 {
++                        assert_eq!(memory[y * 8 + x], luma(rgb(x, y)));
++                    }
++                    assert_eq!(&memory[y * 8 + 6..y * 8 + 8], &[0xa5; 2]);
++                }
++                for y in 0..2 {
++                    for x in 0..3 {
++                        let mut sum = [0; 3];
++                        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
++                            let pixel = rgb(x * 2 + dx, y * 2 + dy);
++                            for c in 0..3 {
++                                sum[c] += pixel[c];
++                            }
++                        }
++                        let (u, v) = chroma(sum.map(|value| value / 4));
++                        if semi {
++                            let expected = if format == fourcc::NV12 { [u, v] } else { [v, u] };
++                            let at = 32 + y * 8 + x * 2;
++                            assert_eq!(&memory[at..at + 2], &expected);
++                        } else {
++                            let (first, second) = if format == fourcc::YUV420 { (u, v) } else { (v, u) };
++                            assert_eq!(memory[32 + y * 4 + x], first);
++                            assert_eq!(memory[40 + y * 4 + x], second);
++                        }
++                    }
++                }
++                if semi {
++                    assert_eq!(&memory[38..40], &[0xa5; 2]);
++                    assert_eq!(&memory[46..48], &[0xa5; 2]);
++                } else {
++                    for at in [35, 39, 43, 47] {
++                        assert_eq!(memory[at], 0xa5);
++                    }
++                }
++            }
++        }
++    }
++
+     #[test]
+     fn rgba_keeps_colour_and_order() {
+         let frame = solid(8, 6, [10, 20, 30, 255]);
+diff --git a/android/camera/droidloom-camera/src/lib.rs b/android/camera/droidloom-camera/src/lib.rs
+index 979e72d..14ec4a3 100644
+--- a/android/camera/droidloom-camera/src/lib.rs
++++ b/android/camera/droidloom-camera/src/lib.rs
+@@ -11,4 +11,5 @@ pub mod exif;
+ pub mod frame;
+ pub mod metadata;
+ pub mod roster;
++pub mod sensor;
+ pub mod tags;
+diff --git a/android/camera/droidloom-camera/src/sensor.rs b/android/camera/droidloom-camera/src/sensor.rs
+new file mode 100644
+index 0000000..05e26c2
+--- /dev/null
++++ b/android/camera/droidloom-camera/src/sensor.rs
+@@ -0,0 +1,70 @@
++//! A stable Android sensor coordinate system for upright host cameras.
++//! Phone cameras expose landscape buffers and a clockwise mount correction.
++//! This keeps video-call clients from treating a portrait frame as landscape.
++
++use droidloom_device_protocol::{Camera, Facing};
++
++/// Clockwise correction Android applies in the natural display orientation.
++pub fn orientation(camera: &Camera) -> u16 {
++    if camera.facing != Facing::External && camera.width < camera.height { 90 } else { 0 }
++}
++
++/// Sensor dimensions before Android applies its mount correction.
++pub fn size(camera: &Camera) -> (u32, u32) {
++    upright_size(camera, (camera.width, camera.height))
++}
++
++/// Convert a sensor size into the upright size braun accepts for photos.
++pub fn upright_size(camera: &Camera, size: (u32, u32)) -> (u32, u32) {
++    if orientation(camera) == 90 { (size.1, size.0) } else { size }
++}
++
++/// Focus from Android sensor coordinates to braun preview coordinates.
++pub fn focus(camera: &Camera, point: (f32, f32)) -> (f32, f32) {
++    let (x, y) = if orientation(camera) == 90 { (1.0 - point.1, point.0) } else { point };
++    (if camera.facing == Facing::Front { 1.0 - x } else { x }, y)
++}
++
++/// The remaining JPEG correction after braun has made the pixels upright.
++pub fn jpeg_orientation(camera: &Camera, requested: i32) -> i32 {
++    (requested.rem_euclid(360) + 360 - i32::from(orientation(camera))) % 360
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn camera(facing: Facing) -> Camera {
++        Camera { id: "imx615".into(), name: "IMX615".into(), facing, width: 2464, height: 3280, zoom: 1.0, lens: false }
++    }
++
++    #[test]
++    fn portrait_mount_has_consistent_dimensions_and_jpeg_rotation() {
++        let camera = camera(Facing::Back);
++        assert_eq!(orientation(&camera), 90);
++        assert_eq!(size(&camera), (3280, 2464));
++        assert_eq!(upright_size(&camera, (1280, 720)), (720, 1280));
++        for (requested, correction) in [(0, 270), (90, 0), (180, 90), (270, 180)] {
++            assert_eq!(jpeg_orientation(&camera, requested), correction);
++            assert_eq!((i32::from(orientation(&camera)) + correction) % 360, requested);
++        }
++    }
++
++    #[test]
++    fn focus_undoes_mount_rotation_and_front_preview_mirroring() {
++        assert_eq!(focus(&camera(Facing::Back), (0.25, 0.75)), (0.25, 0.25));
++        assert_eq!(focus(&camera(Facing::Front), (0.25, 0.75)), (0.75, 0.25));
++    }
++
++    #[test]
++    fn external_and_landscape_cameras_keep_their_coordinate_system() {
++        let mut camera = camera(Facing::External);
++        assert_eq!(orientation(&camera), 0);
++        assert_eq!(size(&camera), (2464, 3280));
++        camera.facing = Facing::Back;
++        camera.width = 3280;
++        camera.height = 2464;
++        assert_eq!(orientation(&camera), 0);
++        assert_eq!(size(&camera), (3280, 2464));
++    }
++}
+diff --git a/docs/contracts/runtime-layout-v1.md b/docs/contracts/runtime-layout-v1.md
+index 8bf2dc1..7e0a7fa 100644
+--- a/docs/contracts/runtime-layout-v1.md
++++ b/docs/contracts/runtime-layout-v1.md
+@@ -245,6 +245,14 @@ format cheapest to turn into BGRA (BGRx, RGBx, NV12, I420, YUY2, UYVY, then
+ MJPEG). Its frames are read in place from PipeWire's buffers and written once,
+ as BGRA, into braun's preview slots; a photo is the next frame as JPEG. A
+ webcam unplugged ends its open session with braun's `Failed(0, ..)`.
++The Android camera provider requests a fixed host preview orientation. For
++an upright portrait phone camera, it exposes landscape sensor dimensions
++with a 90 degree mount correction and rotates while sampling the host
++frame into Android's buffers. The same coordinate system governs stream
++sizes, active arrays, focus points and JPEG orientation. Front-camera
++mirroring is removed before the sensor rotation. External webcams retain
++their original coordinate system. These transformations have host unit
++coverage. Portrait video calls still need validation on a phone.
+ Fingerprint clients ask for the reader and the user's
+ enrolled fingers, and start or cancel a verification. Where the compositor
+ offers `denial_fingerprint_verifier_v1` (Denial), the broker asks it: Denial
+-- 
+2.56.1
+

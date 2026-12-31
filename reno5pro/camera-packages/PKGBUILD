@@ -1,0 +1,72 @@
+# Local Arch Linux ARM camera packages. Sources remain in their own repositories.
+pkgbase=mt6889-camera
+pkgname=(braun braun-cph2201 denial-app-camera)
+pkgver=2026.12.31.r1096
+pkgrel=1
+arch=(aarch64)
+license=(MIT GPL-3.0-or-later Apache-2.0)
+options=(!strip !debug !lto)
+makedepends=(cargo clang git pkgconf fontconfig freetype2 libxkbcommon wayland vulkan-headers)
+_root=$(realpath "$startdir/../../..")
+_braun=$_root/phonewave/services/camera/braun
+_apps=$_root/denial-apps
+_board=$_root/phonewave/devices/cph2201/boot/tail/braun
+_target=aarch64-unknown-linux-gnu
+_braun_bin=${BRAUN_BIN_DIR:-$srcdir/braun-target/$_target/release}
+_camera_bin=${CAMERA_BIN_DIR:-$srcdir/camera-target/$_target/release}
+
+pkgver() {
+  local date revision
+  date=$(git -C "$_root/phonewave" log -1 --format=%cd --date=format:%Y.%m.%d)
+  revision=$(git -C "$_root/phonewave" rev-list --count HEAD)
+  printf "%s.r%s" "$date" "$revision"
+}
+
+build() {
+  if [[ -z ${BRAUN_BIN_DIR:-} ]]; then
+    CARGO_TARGET_DIR=$srcdir/braun-target cargo build --release --locked \
+      --target "$_target" --manifest-path "$_braun/Cargo.toml" --bins
+  fi
+  if [[ -z ${CAMERA_BIN_DIR:-} ]]; then
+    CARGO_TARGET_DIR=$srcdir/camera-target cargo build --release --locked \
+      --target "$_target" --manifest-path "$_apps/Cargo.toml" -p camera
+  fi
+  for binary in "$_braun_bin/braun" "$_braun_bin/braunctl" "$_camera_bin/camera"; do
+    readelf -h "$binary" | grep -q "Machine:.*AArch64" || return 1
+  done
+}
+
+package_braun() {
+  pkgdesc="Phonewave camera service with per-session sensor frame-rate control"
+  depends=(glibc libgcc dbus)
+  license=(MIT)
+  make -C "$_braun" install BIN="$_braun_bin" DESTDIR="$pkgdir"
+}
+
+package_braun-cph2201() {
+  pkgdesc="Reno5 Pro camera colour profiles and verified video modes"
+  depends=("braun=$pkgver-$pkgrel")
+  license=(MIT)
+  local file
+  for file in "$_board"/*; do
+    install -Dm644 "$file" "$pkgdir/usr/share/braun/calibration/$(basename "$file")"
+  done
+  install -Dm644 "$startdir/zz-mt6885-camera.conf" \
+    "$pkgdir/usr/lib/systemd/system/braun.service.d/zz-mt6885-camera.conf"
+  install -Dm644 "$_braun/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+package_denial-app-camera() {
+  pkgdesc="Denial Camera with sensor-backed high-frame-rate recording"
+  depends=(glibc libgcc libxkbcommon wayland vulkan-icd-loader fontconfig ffmpeg "braun=$pkgver-$pkgrel")
+  license=(GPL-3.0-or-later Apache-2.0)
+  install -Dm755 "$_camera_bin/camera" "$pkgdir/usr/lib/denial-apps/camera"
+  install -Dm644 "$_apps/apps/camera/org.denialwm.Camera.desktop" \
+    "$pkgdir/usr/share/applications/org.denialwm.Camera.desktop"
+  sed -i "s|^Exec=.*|Exec=/usr/lib/denial-apps/camera|" "$pkgdir/usr/share/applications/org.denialwm.Camera.desktop"
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/512x512/apps" \
+    "$_apps/apps/camera/org.denialwm.Camera.png" "$_apps/apps/camera/org.denialwm.Camera-dark.png"
+  install -Dm644 "$_apps/LICENSE.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE.md"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/LICENSES" \
+    "$_apps/LICENSES/GPL-3.0-only.txt" "$_apps/LICENSES/Apache-2.0.txt"
+}

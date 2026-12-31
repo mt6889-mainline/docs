@@ -8,7 +8,85 @@ focus works on the main camera. The other four modules have fixed focus.
 Braun exposes the macro and monochrome modules as auxiliary cameras.
 Separate app controls for those two are unconfirmed.
 
-## Results on boot 122
+## Current camera work
+
+The target is a clean, usable image with stable colour, focus and frame
+delivery. Four colour modules now have AWB illuminant references and colour
+matrices extracted from their local tuning libraries. The importer checks
+record layouts, signed Q9 coefficients and neutral-grey preservation. No
+vendor executable code is used. Per-unit lens shading is still absent.
+The profiles have been accepted by the running service, but their appearance
+still needs a visual check in daylight, indoor light and a dim scene.
+
+Phonewave is updated through upstream `e00f05d`, with the existing local
+history preserved. Camera app sources include the upstream Pro controls,
+HDR, Fast, Night and DRO capture, manual exposure and white balance, focus
+controls, RAW/DNG, overlays, MP4 recording, pause/resume and video snapshots.
+These features need a device regression check with the newly built package.
+The optional Hexagon NPU path is not supported on MT6885.
+
+| Path | Measured result | Remaining check |
+| --- | --- | --- |
+| Main capture at 2304 × 1296 | 59.99 fps, no kernel sequence gaps | Long recording and thermal stability |
+| Main processed portrait preview at 324 × 576 | 59.99 fps, 16.7 ms median interval | Saved MP4 frame cadence and appearance |
+| Selfie capture at 3280 × 2464 | 59.99 fps with coherent capture buffers | Processing fast enough for 60 fps delivery |
+| Selfie full-quality preview at 616 × 820 | About 30 fps with the sensor at 60 fps | GPU processing optimization |
+| Ultrawide, macro and monochrome | Existing approximately 30 fps paths | No 60 fps mode advertised |
+
+The main 60 fps mode is a reduced sensor mode. Its current processed
+preview is below HD resolution. The Camera app records processed preview
+frames, so the sensor size does not imply a 2304 × 1296 recording. Colour
+processing and noise reduction remain enabled in the final local build.
+An experimental faster selfie preview was not accepted as a verified mode.
+
+The app now queries device video modes, changes sensor timing before
+recording and waits for the new stream before starting its encoder. It
+restores the normal photo stream on stop, cancel, hide or camera switch.
+Unsupported frame rates produce an error. The device profile currently
+advertises only the verified main-camera 60 fps mode.
+
+Portrait video-call work is on Droidloom branch
+`fix/portrait-camera-streams`. The patch keeps Android buffer dimensions,
+mount orientation, focus coordinates and JPEG orientation consistent. All
+27 camera-core tests pass, including rotated RGBA and four YUV layouts,
+selfie mirroring and buffer padding. The Android provider binary and an
+actual portrait video call still need testing. The affected app has not
+been identified yet. Native Linux video-call behaviour is unverified.
+
+No kernel flash was needed for these sensor-rate tests. The existing
+drivers already expose the needed modes and blanking controls. Live tests
+stopped when the owner took the phone. The new app, packaged service and
+orientation patch have not been installed. The previous temporary service
+override is under `/run` and disappears on reboot. The four `/etc/braun`
+colour overrides persist, with previous files backed up under
+`/var/lib/phonewave-camera/backup/`.
+
+### Local build and packages
+
+The [package recipe](reno5pro/camera-packages/PKGBUILD) builds three
+aarch64 packages, `braun`, `braun-cph2201` and `denial-app-camera`. The device
+package keeps the boot tail GPU environment and selects the packaged
+`/usr/bin/braun`. Otherwise an older board service override would keep
+running the boot tail binary after a pacman upgrade. Package-owned profiles
+go under `/usr/share/braun/calibration`. Manual `/etc/braun` overrides take
+priority, followed by packaged profiles and the boot tail. The test copies
+in `/etc/braun` need checking during installation so they do not hide future
+package updates. No boot partition or user media is modified.
+
+For a native Arch Linux ARM build, place the source repositories beside
+this docs repository and run `makepkg` in `reno5pro/camera-packages`.
+Cross-builds can supply `BRAUN_BIN_DIR` and `CAMERA_BIN_DIR` pointing to
+their aarch64 release binaries. The recipe checks the ELF architecture.
+Build and staging directories should be under the project workspace.
+The [candidate validation report](reno5pro/camera-packages/VALIDATION.md)
+records the source versions, passed checks and remaining phone tests.
+
+The [colour importer](reno5pro/import-camera-colour.py) only reads local
+libraries. Run `python3 reno5pro/test-camera-colour.py` from this repository
+to check its synthetic record layouts and rejection paths. Full tuning
+libraries are excluded from the repository and packages.
+
+## Baseline results on boot 122
 
 | Camera | Braun ID | CSI port | Preview | Preview fps | JPEG width × height |
 | --- | --- | --- | --- | ---: | --- |
@@ -67,6 +145,8 @@ In the boot tail, `braun-sensors/` supplies the gain curves and black and
 white levels. The `braun/` profiles select roles and optional filtering.
 A file in `/etc/braun/` overrides a device profile. The message
 `calibration has no colour: untuned` means Braun lacks measured colour
-calibration for that module. Main-camera focus and sensor correction
-data from the EEPROM serve separate purposes. Colour accuracy, grain and
-fringing remain open, especially in low light.
+calibration for that module. The monochrome module does not need a colour
+matrix. Four new colour profiles address the previous missing AWB and CCM
+data. Main-camera focus and sensor correction data from the EEPROM serve
+separate purposes. Visual colour accuracy, grain and fringing still need
+checking, especially in low light.
