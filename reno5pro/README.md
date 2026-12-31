@@ -49,7 +49,11 @@ before running it.
 
 On installed Phonewave, [check-cpu.py](check-cpu.py) records
 [CPU startup activity](../validation.md#watch-cpu-activity-on-phonewave)
-under the normal account. Run [check-audio.py](check-audio.py) with
+under the normal account. [check-sleep.py](check-sleep.py) reads the
+sleep policy and compares CPU idle and interrupt counters without
+changing settings or requesting suspend. See the
+[sleep policy](../power.md#supported-sleep-policy) for its limits.
+Run [check-audio.py](check-audio.py) with
 `--play` to [measure the speaker and main mic](../phonewave.md#check-the-speaker-and-microphone).
 The tools below run in the earlier test ramdisk.
 

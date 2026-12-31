@@ -161,12 +161,52 @@ Each offset has a sibling `voltage_now_uv` file. Separate reads can span a
 frequency change. The [tool](reno5pro/voltage.py) retries when it detects
 one during a sample.
 
-## Sleep and charger status in release 15
+## Supported sleep policy
 
-Denial requests suspend-to-idle. RTC alarms and the power button woke the
-phone during diagnostic checks. The owner confirmed wake on the first
-button press. Deep sleep hung a separate diagnostic core check, so the
-installed sleep policy selects freeze and excludes hibernation.
+Suspend-to-idle is the supported system sleep mode. The Phonewave profile
+requests `freeze` directly and excludes hibernation. The power key, RTC
+and modem remain wake sources. The owner confirmed power-key wake on the
+first press. Optional suspend-to-RAM experiments are paused at the owner's
+request. Leave the existing suspend-to-idle policy in place.
+
+Diagnostic 217 completed a 31.5-second suspend-to-idle interval ending at
+the RTC alarm. A second interval ended after 54.8 seconds on the modem
+interrupt. Each CPU's suspend-to-idle entry counter increased once for its enabled
+power-off state during each interval. All eight CPUs were online after wake, with
+zero recorded RCU stalls and kernel oopses. These counters do not measure
+battery energy or establish a standby power figure.
+
+A separate freezer failure on diagnostic 215 kept an Android directory
+reader waiting on its frozen FUSE server for 20 seconds. The kernel fix
+allows that killable request wait to freeze too. It applies to the common
+freezer stage used by suspend-to-idle. The later tests completed that
+stage without the observed timeout. Commit `aba97fc36` contains this fix.
+Diagnostic 219 removes the temporary deep-sleep measurements and the
+unproven timer and Wi-Fi ownership changes while retaining the freezer
+fix. Three consecutive suspend-to-idle cycles woke on the RTC after
+31.0, 31.2 and 31.4 seconds. All three restored the normal sleep policy,
+kept all eight CPUs online and finished with zero suspend failures, RCU
+stalls and kernel oopses. AOD remained enabled, and Denial, Droidloom and
+Wi-Fi were active after the checks.
+
+Use [check-sleep.py](reno5pro/check-sleep.py) on the phone to read the
+sleep policy and CPU idle support. `--interval 120` compares counters
+across two minutes of elapsed time, including any intervening sleep.
+It never requests sleep, changes settings or clears logs.
+
+    python3 -IB check-sleep.py
+    python3 -IB check-sleep.py --interval 120
+
+Interrupt deltas include awake work at both ends of the interval. A modem
+interrupt alone does not establish an unnecessary wake. Preserve radio
+wake until its cause is known. Measure unplugged battery consumption
+before claiming lower standby power. Keep always-on display enabled when
+comparing the owner's normal configuration.
+
+Run `python3 -IB docs-mt6889/reno5pro/test-sleep.py` from the workspace
+on the host to check the counter parser with synthetic data.
+
+## Charger status
 
 The battery status follows the MP2650 input and charge phase. Signed pack
 current remains an independent reading. Charging pause restores automatic
@@ -174,7 +214,8 @@ charging before suspend, on invalid battery readings and on expiry. The
 input detector now triggers rapid updates when a cable changes. The owner
 confirmed that the delayed charging indicator is fixed.
 
-USB host mode is under development. The OTG supply is limited to 5 V and
-500 mA for the first accessory tests. Sourcing VBUS holds the system awake
+USB host mode has owner-confirmed hub, mouse and keyboard operation in
+both plug orientations. The OTG supply is limited to 5 V and 500 mA.
+Sourcing VBUS holds the system awake
 so the charger's existing watchdog can continue to be serviced. Disconnect
 an OTG accessory to allow system suspend.

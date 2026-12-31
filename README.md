@@ -25,7 +25,7 @@ for measurements and limits.
 - Wi-Fi internet access and repository downloads under Denial
 - SIM detection, automatic 4G registration, 5G, mobile data, voice calls and SMS
 - Bluetooth audio and the torch
-- Suspend-to-idle with RTC and power-button wake
+- [Suspend-to-idle](power.md#supported-sleep-policy) with RTC, power-button and modem wake
 - Charger and battery status updates on input changes, confirmed by the owner
 - Persistent UFS root, Denial lock screen at boot and Mali-G77 Vulkan rendering
 - [Goodix G3s fingerprint](fingerprint.md), confirmed working by the owner in native Denial
@@ -42,7 +42,7 @@ for measurements and limits.
 | Camera experience | Upright main, selfie and 0.6× views, main autofocus | Colour, noise, auxiliary app controls and 60 fps |
 | [Hardware video encoding](video.md) | H.264 Baseline and HEVC Main each passed 366 frames on diagnostic build 156 | Only 320 × 256 keyframes so far. Other sizes, inter frames and app integration remain open. Releases 11 and 12 omit this driver. |
 | Startup stability | Fixed a Wi-Fi lockup and shortened the CPU clock switch during Droidloom startup. | Verify long-term stability. Earlier freezes lack a backtrace from the affected CPU. |
-| System power | Suspend-to-idle with RTC and power-button wake, VCORE scaling | Deep sleep failed a diagnostic check. Automatic per-chip voltage tuning and battery life measurements remain open. |
+| Power characterization | CPU idle, VCORE scaling and supported suspend-to-idle | Battery life measurements and automatic per-chip voltage tuning remain open. |
 | Battery and thermals | Input-change notifications, charge-state reporting and reversible charging pause, cooling response on all ten CPU and GPU zones | Sustained load and battery life tests |
 | Other audio paths | Built-in media playback and recording work together | Individual earpiece, secondary microphone and wired headset routes need separate checks |
 | [USB](usb.md) | USB network, serial console and read-only storage. Hub, mouse and keyboard input observed. Owner confirms mouse operation in both orientations on diagnostic 203. Raw HID interfaces bind on diagnostic 204 without the no-listeners warning. | Longer CC2 attachment, storage transfers and a daily-use OTG release |
@@ -60,6 +60,10 @@ for measurements and limits.
 transfer, proximity, UART and SPI. Long-term cellular
 stability needs more observation. Barometer presence remains uncertain.
 The handset has no notification LED.
+
+Suspend-to-idle is the supported system sleep mode. Optional suspend-to-RAM
+experiments are paused at the owner's request. Their results do not change
+the supported sleep status.
 
 ## Documentation
 
