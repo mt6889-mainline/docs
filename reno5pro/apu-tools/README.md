@@ -5,7 +5,8 @@ Native Arch Linux diagnostics for the MT6885 and MT6889 APU port use
 
 **MDLA0 now passes two fixed hardware workloads.** The depthwise test compares
 31,744 bytes and the convolution test compares 2,097,152 bytes. EDMA also
-passes a 65,536-byte copy. General model loading, model compilation, VPU
+passes a 65,536-byte copy. Two complete 73-command models also execute with deterministic, input-dependent
+output. Their numerical accuracy, general model loading, compilation, VPU
 execution and camera acceleration remain unfinished.
 
 ## Commands
@@ -18,6 +19,8 @@ execution and camera acceleration remain unfinished.
 | `sudo mt6885-apu selftest` | Execute the fixed depthwise workload and compare its output |
 | `sudo mt6885-apu selftest-maxpower` | Execute the larger fixed convolution workload once and compare its output |
 | `sudo mt6885-apu chain-test` | Submit 73 fixed depthwise commands and compare every separate output |
+| `sudo mt6885-apu model-test` | Run three fixed portrait-model passes and check input dependence and repeatability |
+| `sudo mt6885-apu model-landscape-test` | Perform the same checks with the landscape model |
 | `sudo mt6885-apu edma-copy-test` | Copy and verify 64 KiB through EDMA |
 | `mt6885-apu-firmware FILE.img ...` | Inspect metadata and algorithm names in device-owned VPU partition dumps |
 | `mt6885-apu-vector LIBMDLA_UT.so OUTPUT.vec` | Extract the private depthwise reference vector |
@@ -92,10 +95,11 @@ commands or execute the model.
 Two privately extracted camera models parse completely. Each contains 73
 448-byte command records, 128 buffers, 169 tensor descriptions and 254
 relocations. Both have a 256×256×3 input. Their output shapes differ with
-orientation. This is format validation only. Native model execution still
-needs relocation, memory-layout and quantization validation.
+orientation. Inspection alone establishes format validity. The fixed-model hardware
+diagnostics below additionally test execution. Quantization and independent
+model-output validation remain unfinished.
 
-The parser and offline loader have 27 unit tests, bringing the package total to 51. Proprietary
+The parser, loader and diagnostic exporter have 29 unit tests, bringing the package total to 54. Proprietary
 model payloads remain outside the package and Git history.
 
 The inspector also audits candidate tag-2 references and command-record
@@ -131,8 +135,9 @@ base plus tensor offset plus that addend.
 This command uses a simulated APU address range. It opens no device node,
 allocates no DMA mappings and submits no commands. Address preparation does
 not establish tensor packing, numerical correctness, command memory-access
-bounds or hardware execution. A kernel submission backend and independent
-model-output validation are still required.
+bounds or hardware execution. The separate fixed-model diagnostic below supplies a bounded hardware
+backend. Independent model-output validation and general submission remain
+unfinished.
 
 
 ## Multi-command validation
@@ -151,3 +156,34 @@ entry requires `CAP_SYS_ADMIN` at read time, including inherited file
 descriptors. This verifies long command submission with a known result.
 A complete camera model has different operations and dependencies, so its
 numerical output still needs separate validation.
+
+
+## Complete fixed-model diagnostics
+
+Export a private diagnostic image with
+`mt6885-apu-model --prepare-test PRIVATE_MODEL.dla NEW_PRIVATE.diag`.
+The destination must be new and is created with mode 0600. No hardware is
+accessed during export. The file contains proprietary model payloads and
+must stay outside packages and public history.
+
+Provide the matching private images as
+`mediatek/mt6885/mdla-awb.diag` and
+`mediatek/mt6885/mdla-awb-landscape.diag` through the Linux firmware loader.
+The kernel accepts only their exact lengths and SHA-256 values. The image
+contains an offline arena, command relocations and layout metadata. This
+is an internal diagnostic format, with no general submission ABI.
+
+Diagnostic 249 executes both complete 73-command streams. Each test runs a
+zero input, a synthetic three-channel byte pattern with a padding byte per
+pixel, then the zero input again. Initial output contents differ between
+repeated inputs. All 237,600 output bytes repeat exactly, with 233,421
+portrait bytes and 233,433 landscape bytes changing for the second input.
+Each pass takes about 73.5 ms at the bring-up clocks and produces one
+completion interrupt. Five additional paired model cycles with concurrent
+EDMA pass, and both engines and IOMMUs suspend afterward. Altered model
+images and unprivileged reads through inherited descriptors are rejected.
+
+These results establish complete fixed-model execution and repeatability.
+They do not establish numerical accuracy, quantization semantics, sustained
+performance or camera quality. The tests use synthetic input and capture
+no camera frames. General-inference capability remains clear.

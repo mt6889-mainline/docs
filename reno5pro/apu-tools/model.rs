@@ -5,7 +5,7 @@ use std::{
     collections::{HashMap, HashSet},
     env,
     fs::File,
-    io::Read,
+    io::{Read, Write},
     ops::Range,
     path::Path,
     process::ExitCode,
@@ -500,8 +500,111 @@ fn inspect(path: &Path, check_load: bool) -> Result<()> {
     Ok(())
 }
 
+// The diagnostic file contains private model bytes. It is never part of a package.
+fn diagnostic_image(prepared: &load::PreparedModel) -> Result<Vec<u8>> {
+    if prepared.inputs.len() != 1 || prepared.outputs.len() != 1 {
+        return Err("diagnostic export requires exactly one input and output".into());
+    }
+    let table_end = 64usize
+        .checked_add(
+            prepared
+                .relocation_offsets
+                .len()
+                .checked_mul(4)
+                .ok_or("table overflow")?,
+        )
+        .ok_or("table overflow")?;
+    let payload = table_end.checked_add(4095).ok_or("alignment overflow")? & !4095;
+    let mut output = vec![
+        0;
+        payload
+            .checked_add(prepared.arena.len())
+            .ok_or("file overflow")?
+    ];
+    output[..8].copy_from_slice(b"MTKMDL15");
+    let input = &prepared.inputs[0];
+    let result = &prepared.outputs[0];
+    for (i, value) in [
+        1,
+        prepared.arena.len(),
+        prepared.commands.start,
+        prepared.commands.len(),
+        input.start,
+        input.len(),
+        result.start,
+        result.len(),
+        prepared.relocation_offsets.len(),
+        payload,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        output[8 + i * 4..12 + i * 4].copy_from_slice(
+            &u32::try_from(value)
+                .map_err(|_| "diagnostic field overflow")?
+                .to_le_bytes(),
+        );
+    }
+    for (i, &offset) in prepared.relocation_offsets.iter().enumerate() {
+        output[64 + i * 4..68 + i * 4].copy_from_slice(
+            &u32::try_from(offset)
+                .map_err(|_| "patch offset overflow")?
+                .to_le_bytes(),
+        );
+    }
+    output[payload..].copy_from_slice(&prepared.arena);
+    Ok(output)
+}
+
+fn export_diagnostic(source: &Path, destination: &Path) -> Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = File::open(source).map_err(|error| error.to_string())?;
+    if file.metadata().map_err(|error| error.to_string())?.len() > MAX_FILE_BYTES {
+        return Err("model exceeds the 64 MiB inspection limit".into());
+    }
+    let mut data = Vec::new();
+    file.take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut data)
+        .map_err(|error| error.to_string())?;
+    if data.len() as u64 > MAX_FILE_BYTES {
+        return Err("model exceeds the 64 MiB inspection limit".into());
+    }
+    let model = parse(&data)?;
+    let prepared = load::prepare(&model, &data, 0x300000000)?;
+    let image = diagnostic_image(&prepared)?;
+    let mut output = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(destination)
+        .map_err(|error| error.to_string())?;
+    if let Err(error) = output.write_all(&image).and_then(|()| output.sync_all()) {
+        drop(output);
+        let _ = std::fs::remove_file(destination);
+        return Err(error.to_string());
+    }
+    println!(
+        "Exported {} private diagnostic bytes. No hardware access.",
+        image.len()
+    );
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let mut arguments: Vec<_> = env::args_os().skip(1).collect();
+    if arguments.first().is_some_and(|arg| arg == "--prepare-test") {
+        if arguments.len() != 3 {
+            eprintln!("usage mt6885-apu-model --prepare-test PRIVATE_MODEL.dla NEW_PRIVATE.diag");
+            return ExitCode::FAILURE;
+        }
+        return match export_diagnostic(Path::new(&arguments[1]), Path::new(&arguments[2])) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("diagnostic export failed — {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let check_load = arguments.first().is_some_and(|arg| arg == "--check-load");
     if check_load {
         arguments.remove(0);
@@ -542,6 +645,46 @@ mod tests {
             long(&mut data, 0);
         }
         data
+    }
+    #[test]
+    fn diagnostic_header_and_relocation_table() {
+        let prepared = load::PreparedModel {
+            arena: vec![0x5a; 16384],
+            commands: 4096..4544,
+            inputs: vec![0..64],
+            outputs: vec![8192..8256],
+            relocations: 2,
+            relocation_offsets: vec![4096, 4104],
+        };
+        let image = diagnostic_image(&prepared).unwrap();
+        assert_eq!(&image[..8], b"MTKMDL15");
+        let words: Vec<_> = image[8..48]
+            .chunks_exact(4)
+            .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [1, 16384, 4096, 448, 0, 64, 8192, 64, 2, 4096]);
+        assert_eq!(&image[64..72], &[0, 16, 0, 0, 8, 16, 0, 0]);
+        assert!(
+            image[48..64]
+                .iter()
+                .chain(&image[72..4096])
+                .all(|&byte| byte == 0)
+        );
+        assert_eq!(&image[4096..], &prepared.arena);
+    }
+    #[test]
+    fn diagnostic_export_requires_single_io() {
+        let mut prepared = load::PreparedModel {
+            arena: vec![0; 4096],
+            commands: 0..448,
+            inputs: vec![],
+            outputs: vec![1024..1032],
+            relocations: 0,
+            relocation_offsets: vec![],
+        };
+        assert!(diagnostic_image(&prepared).is_err());
+        prepared.inputs = vec![512..520, 520..528];
+        assert!(diagnostic_image(&prepared).is_err());
     }
     #[test]
     fn valid_container() {

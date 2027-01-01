@@ -162,8 +162,8 @@ matching 73 records of 448 bytes. Their inputs are 1×256×256×3, with outputs
 1×90×120×22 and 1×120×90×22. The payload order and command key differ.
 
 No code from the proprietary runtime is executed by this inspector.
-Datatype/quantization interpretation and native hardware
-submission of these models remain unfinished. Container parsing cannot
+Datatype/quantization interpretation and independent numerical validation
+remain unfinished. Fixed hardware submission is described below. Container parsing cannot
 establish numerical correctness or camera acceleration.
 
 The candidate relocation audit finds tag 2 in all 254 records. Shifting each
@@ -225,3 +225,37 @@ followed by the existing power, mapping and numerical checks. An inherited
 descriptor with privileges dropped returns EPERM. Both engines and IOMMUs
 return to runtime suspend. This establishes tested multi-command submission,
 with complete-model numerical validation still pending.
+
+
+## Complete model execution diagnostic
+
+The native exporter creates an internal test image beginning with
+`MTKMDL15`. Ten little-endian 32-bit fields describe version, arena bytes,
+command offset and bytes, input offset and bytes, output offset and bytes,
+relocation count and payload offset. Sixteen reserved bytes complete a
+64-byte header. Four-byte absolute arena patch locations follow, with the
+arena starting at the next 4 KiB boundary. Addresses are prepared at the
+simulated base 0x300000000, so each stored low word is an arena offset.
+
+Both known images contain a 7,606,272-byte arena, 254 patch locations and
+73 command records. The kernel validates the entire image digest before
+power-up, copies it into coherent DMA memory and rebases only those known
+locations. The original inter-command wait and completion flags remain
+intact. Only these two images are accepted. This format is diagnostic and
+may change without becoming an ioctl ABI.
+
+Root-only `model_test` and `model_landscape_test` debugfs files run three
+passes using synthetic inputs. Completion IDs and interrupt counts are
+checked separately from output content. The first and third passes require
+all 237,600 output bytes to match despite different initial output patterns.
+The second input must change the output. Diagnostic 249 passes both models
+and five repeated pairs with concurrent EDMA, then returns both engines
+and IOMMUs to runtime suspend. Device-read output digests remain identical
+across allocations and power cycles. Corrupted images fail before submission.
+
+The input descriptor has logical dimensions 1×256×256×3, element strides
+1024, 262144 and 4, and a 262,144-byte allocation. The output allocation has
+237,600 bytes and 22 channels. Matching runtime size and dimension routines
+confirm how the three stride fields describe padded height, width and
+channels. Exact quantization semantics and an independent numerical
+reference remain required before using this model for camera processing.

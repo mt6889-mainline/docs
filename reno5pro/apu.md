@@ -16,6 +16,7 @@
 | Native model preparation | Working offline for two models | Complete buffer images match an independent reference |
 | Runtime power-off | Working in tested cycles | Both engines and both IOMMUs return to suspend |
 | Compiled-model inspection | Working for one format | Two device-owned camera models parse completely |
+| Two complete fixed models | Working for execution and repeatability | Both 73-command streams complete with input-dependent output, numerical accuracy unverified |
 | General model execution | Not implemented | Compiler/runtime and model-submission interface remain |
 | MDLA1 | Untested | Disabled in the test profile |
 | VPU cores | Not working yet | Firmware metadata inspected, startup path unfinished |
@@ -64,7 +65,7 @@ the APU path disabled. No Snap or Android runtime is required.
 
 Host validation covers arm64 W=1 components, the full Image and DTB,
 strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
-51 tool unit tests. Device checks cover numerical comparisons, concurrent
+54 tool unit tests. Device checks cover numerical comparisons, concurrent
 transfers, mapping checks, runtime PM and native ABI error handling.
 
 The fixed-workload drivers bound completion waits and retain DMA backing
@@ -80,11 +81,21 @@ models without invoking Android code. Both contain a 73-record command
 payload and complete buffer, tensor and relocation inventories. Version
 0.5.0 of the tools also prepares complete model buffers and address relocations
 offline. Both staged models match an independent reference at two simulated
-allocation bases. The kernel model-execution backend remains unfinished.
+allocation bases. A bounded fixed-model backend now runs these two images. General model
+submission and independent numerical validation remain unfinished.
 
 
 Diagnostic 248 adds a fixed 73-command chain and verifies each separate
 output against the known reference. It passes ten simultaneous chain/EDMA
 cycles and all original diagnostics. All 51 tool unit tests pass natively
 on the phone. The native Arch package is `mt6885-apu-tools 0.5.1-1`.
-Full camera-model execution, model compilation and VPU startup remain open.
+General model submission, model compilation and VPU startup remain open.
+
+
+Diagnostic 249 executes both complete models with synthetic inputs in about
+73.5 ms per pass. Identical inputs yield identical 237,600-byte outputs,
+while the changed input changes over 233,000 output bytes. Five paired model
+cycles with concurrent EDMA also pass. Both engines and IOMMUs suspend after
+testing. Altered model files and unprivileged inherited debugfs descriptors
+are rejected. Numerical accuracy and camera acceleration remain unverified.
+The native Arch tools are version 0.6.0.

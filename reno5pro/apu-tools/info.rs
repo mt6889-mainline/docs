@@ -5,7 +5,7 @@ use std::{
     env,
     ffi::{c_int, c_ulong},
     fs::{self, File},
-    io,
+    io::{self, Read},
     mem::size_of,
     os::fd::AsRawFd,
     path::Path,
@@ -125,7 +125,7 @@ fn report(info: &Info) -> Result<String, String> {
          Driver-exposed MDLA mask {:#x}\n\
          MDLA revision {}\n\
          Power test {}\n\
-         Model execution {}\n",
+         General model execution {}\n",
         info.abi_version,
         info.mdla_version >> 8,
         info.mdla_version & 0xff,
@@ -163,6 +163,53 @@ fn verify_selftest(test: &SelfTest, expected_bytes: u32) -> Result<(), String> {
 fn verify_diagnostic_bytes(text: &str, expected: u64) -> Result<(), String> {
     if text.trim() != expected.to_string() {
         return Err("hardware diagnostic byte count does not match".into());
+    }
+    Ok(())
+}
+
+fn verify_model_diagnostic(text: &str) -> Result<(), String> {
+    let lines: Vec<_> = text.lines().collect();
+    if lines.len() != 4 {
+        return Err("incomplete fixed-model diagnostic".into());
+    }
+    let mut hashes = Vec::new();
+    for (pass, line) in lines[..3].iter().enumerate() {
+        let words: Vec<_> = line.split_whitespace().collect();
+        if words.len() != 5
+            || words[0] != format!("pass={pass}")
+            || words[1] != "commands=73"
+            || words[2] != "interrupts=1"
+            || words[3]
+                .strip_prefix("elapsed_ns=")
+                .and_then(|n| n.parse::<u64>().ok())
+                .is_none_or(|value| value == 0)
+        {
+            return Err("invalid fixed-model completion report".into());
+        }
+        let hash = words[4]
+            .strip_prefix("sha256=")
+            .ok_or("missing output digest")?;
+        if hash.len() != 64
+            || !hash
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err("invalid model output digest".into());
+        }
+        hashes.push(hash);
+    }
+    let words: Vec<_> = lines[3].split_whitespace().collect();
+    if words.len() != 3
+        || words[0] != "output_bytes=237600"
+        || words[2] != "repeated_output=identical"
+        || words[1]
+            .strip_prefix("changed_by_input=")
+            .and_then(|n| n.parse::<u32>().ok())
+            .is_none_or(|value| !(1..=237600).contains(&value))
+        || hashes[0] != hashes[2]
+        || hashes[0] == hashes[1]
+    {
+        return Err("fixed-model determinism or input-dependence check failed".into());
     }
     Ok(())
 }
@@ -241,6 +288,27 @@ fn inspect(command: &str) -> Result<(), String> {
         println!("MDLA chain completed 73 commands and verified 2317312 bytes");
     }
 
+    if matches!(command, "model-test" | "model-landscape-test") {
+        let name = if command == "model-test" {
+            "model_test"
+        } else {
+            "model_landscape_test"
+        };
+        let mut text = String::new();
+        File::open(format!("/sys/kernel/debug/19036000.accelerator/{name}"))
+            .map_err(|error| error.to_string())?
+            .take(2049)
+            .read_to_string(&mut text)
+            .map_err(|error| error.to_string())?;
+        if text.len() > 2048 {
+            return Err("oversized fixed-model diagnostic".into());
+        }
+        verify_model_diagnostic(&text)?;
+        print!("{text}");
+        println!(
+            "Fixed-model completion and repeatability pass. Numerical accuracy remains unverified."
+        );
+    }
     let info: Info = query(&file, GET_INFO).map_err(|error| error.to_string())?;
     print!("{}", report(&info)?);
     Ok(())
@@ -259,6 +327,8 @@ fn main() -> ExitCode {
                 "selftest-maxpower",
                 "edma-copy-test",
                 "chain-test",
+                "model-test",
+                "model-landscape-test",
             ]
             .contains(&argument.as_str()) =>
         {
@@ -267,7 +337,7 @@ fn main() -> ExitCode {
         [argument] if argument == "--power-test" => "power-test",
         _ => {
             eprintln!(
-                "usage mt6885-apu [spec | power-test | dma-test | selftest | selftest-maxpower | edma-copy-test | chain-test]"
+                "usage mt6885-apu [spec | power-test | dma-test | selftest | selftest-maxpower | edma-copy-test | chain-test | model-test | model-landscape-test]"
             );
             return ExitCode::FAILURE;
         }
@@ -301,6 +371,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn model_report_requires_complete_deterministic_input_dependent_output() {
+        let zero = "0".repeat(64);
+        let one = "1".repeat(64);
+        let valid = format!(
+            "pass=0 commands=73 interrupts=1 elapsed_ns=73000000 sha256={zero}\n\
+             pass=1 commands=73 interrupts=1 elapsed_ns=73000000 sha256={one}\n\
+             pass=2 commands=73 interrupts=1 elapsed_ns=73000000 sha256={zero}\n\
+             output_bytes=237600 changed_by_input=230000 repeated_output=identical\n"
+        );
+        assert!(verify_model_diagnostic(&valid).is_ok());
+        for invalid in [
+            String::new(),
+            valid.lines().take(3).collect::<Vec<_>>().join("\n"),
+            valid.replace("commands=73", "commands=72"),
+            valid.replace("interrupts=1", "interrupts=0"),
+            valid.replace("elapsed_ns=73000000", "elapsed_ns=0"),
+            valid.replace("changed_by_input=230000", "changed_by_input=0"),
+            valid.replace("changed_by_input=230000", "changed_by_input=237601"),
+            valid.replace("output_bytes=237600", "output_bytes=237599"),
+            valid.replace("repeated_output=identical", "repeated_output=different"),
+            valid.replace(&one, &zero),
+            valid.replace(&one, "bad"),
+            valid.replacen(&zero, &one, 1),
+            format!("{valid}unexpected\n"),
+        ] {
+            assert!(verify_model_diagnostic(&invalid).is_err(), "{invalid}");
+        }
+    }
+
     fn sample() -> Info {
         Info {
             abi_version: ABI_VERSION,
@@ -330,7 +430,7 @@ mod tests {
     #[test]
     fn report_does_not_claim_execution_or_measured_revision() {
         let text = report(&sample()).unwrap();
-        assert!(text.contains("Model execution unavailable"));
+        assert!(text.contains("General model execution unavailable"));
         assert!(text.contains("MDLA revision unverified"));
         assert!(text.contains("fuse availability unverified"));
     }

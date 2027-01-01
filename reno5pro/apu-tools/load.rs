@@ -15,6 +15,7 @@ pub(super) struct PreparedModel {
     pub inputs: Vec<Range<usize>>,
     pub outputs: Vec<Range<usize>>,
     pub relocations: usize,
+    pub relocation_offsets: Vec<usize>,
 }
 
 fn align_page(value: u64) -> Result<u64> {
@@ -240,6 +241,7 @@ pub(super) fn prepare(model: &Model, data: &[u8], base: u64) -> Result<PreparedM
         inputs,
         outputs,
         relocations: patches.len(),
+        relocation_offsets: patches.iter().map(|&(offset, _)| offset).collect(),
     })
 }
 
