@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Inspect the device-owned MT6885 VPU partition headers without loading code.
 
-use std::{env, fs, ops::Range, path::Path, process::ExitCode};
+use std::{env, fs::File, io::Read, ops::Range, path::Path, process::ExitCode};
 
 const MTK_HEADER_SIZE: usize = 512;
 const VPU_HEADER_SIZE: usize = 100;
@@ -135,11 +135,15 @@ fn parse(data: &[u8]) -> Result<Image, String> {
 }
 
 fn inspect(path: &Path) -> Result<(), String> {
-    let size = fs::metadata(path).map_err(|error| error.to_string())?.len();
-    if size > MAX_IMAGE_SIZE {
+    let mut data = Vec::new();
+    File::open(path)
+        .map_err(|error| error.to_string())?
+        .take(MAX_IMAGE_SIZE + 1)
+        .read_to_end(&mut data)
+        .map_err(|error| error.to_string())?;
+    if data.len() as u64 > MAX_IMAGE_SIZE {
         return Err("input exceeds the 32 MiB inspection limit".into());
     }
-    let data = fs::read(path).map_err(|error| error.to_string())?;
     let image = parse(&data)?;
     println!(
         "{} version {:#010x}, build {:#010x}",
