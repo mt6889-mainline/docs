@@ -1,0 +1,25 @@
+# Package a tested Android ARM64 provider without replacing Android images.
+pkgname=droidloom-camera-mt6889
+pkgver=0.1.0.r5.g5caa03a
+pkgrel=1
+pkgdesc="Droidloom camera provider with sensor geometry and frame-delivery fixes"
+arch=(aarch64)
+license=(GPL-3.0-or-later)
+depends=(droidloom-runtime droidloom-image)
+makedepends=(binutils)
+options=(!strip !debug)
+_root=$(realpath "$startdir/../../..")
+_source=$_root/.work/g77/droidloom/source
+_provider=${DROIDLOOM_CAMERA_PROVIDER:-$_root/.work/camera-next/android-live/provider-production}
+
+build() {
+  readelf -h "$_provider" | grep -q "Machine:.*AArch64" || return 1
+  readelf -l "$_provider" | grep -q "/system/bin/linker64" || return 1
+  readelf -d "$_provider" | grep -q "Shared library:.*libbinder_ndk.so" || return 1
+}
+
+package() {
+  install -Dm755 "$_provider" "$pkgdir/usr/lib/droidloom/camera/mt6889/provider"
+  install -Dm644 "$_source/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$startdir/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
