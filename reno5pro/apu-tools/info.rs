@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Native Linux interface for the MT6885 APU bring-up driver.
+
+use std::{
+    env,
+    ffi::{c_int, c_ulong},
+    fs::{self, File},
+    io,
+    mem::size_of,
+    os::fd::AsRawFd,
+    path::Path,
+    process::ExitCode,
+};
+
+const ABI_VERSION: u32 = 1;
+const CAP_INFO: u32 = 1 << 0;
+const CAP_POWER_TEST: u32 = 1 << 1;
+const CAP_INFERENCE: u32 = 1 << 2;
+const CAP_HW_REVISION: u32 = 1 << 3;
+
+#[repr(C)]
+#[derive(Default, Debug, Clone, Copy)]
+struct Info {
+    abi_version: u32,
+    soc_id: u32,
+    mdla_version: u32,
+    mdla_cores: u32,
+    vpu_cores: u32,
+    command_bytes: u32,
+    mdla_mask: u32,
+    capabilities: u32,
+    hw_revision: u32,
+    reserved: [u32; 7],
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct PowerTest {
+    hw_revision: u32,
+    reserved: [u32; 3],
+}
+
+const fn read_ioctl(bytes: usize, number: u8) -> c_ulong {
+    (0x8000_0000 | (bytes as u32) << 16 | 0xb7 << 8 | number as u32) as c_ulong
+}
+const GET_INFO: c_ulong = read_ioctl(size_of::<Info>(), 0);
+const POWER_TEST: c_ulong = read_ioctl(size_of::<PowerTest>(), 1);
+
+unsafe extern "C" {
+    fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
+}
+
+fn query<T: Default>(file: &File, request: c_ulong) -> io::Result<T> {
+    let mut value = T::default();
+    // SAFETY: callers pair each read-only ioctl with its fixed repr(C) type.
+    // The allocation is initialized and remains alive for the synchronous call.
+    let result = unsafe { ioctl(file.as_raw_fd(), request, &mut value as *mut T) };
+    if result < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(value)
+}
+
+fn validate(info: &Info) -> Result<(), String> {
+    if info.abi_version != ABI_VERSION {
+        return Err(format!("unsupported APU ABI {}", info.abi_version));
+    }
+    if info.soc_id != 6885 || info.mdla_version != 0x0201 || info.command_bytes != 448 {
+        return Err("unexpected APU hardware description".into());
+    }
+    if !(1..=32).contains(&info.mdla_cores) || info.vpu_cores > 32 {
+        return Err("invalid engine counts".into());
+    }
+    let mask = u32::MAX >> (32 - info.mdla_cores);
+    if info.mdla_mask == 0 || info.mdla_mask & !mask != 0 {
+        return Err("invalid exposed MDLA mask".into());
+    }
+    if info.reserved.iter().any(|&word| word != 0) {
+        return Err("nonzero reserved APU ABI fields".into());
+    }
+    if info.capabilities & CAP_INFO == 0 {
+        return Err("driver does not advertise specification queries".into());
+    }
+    Ok(())
+}
+
+fn report(info: &Info) -> Result<String, String> {
+    validate(info)?;
+    let revision = if info.capabilities & CAP_HW_REVISION != 0 {
+        format!("{:#010x} (hardware read)", info.hw_revision)
+    } else {
+        "unverified, no successful power test cached".into()
+    };
+    Ok(format!(
+        "Device /dev/apusys\n\
+         Native Linux ABI {}\n\
+         Platform MT6885 / MT6889\n\
+         Architecture MediaTek APU 3.0 (vendor source)\n\
+         MDLA {}.{} (vendor source)\n\
+         Physical layout {} MDLA engines, {} VPU cores (vendor source, fuse availability unverified)\n\
+         MDLA command size {} bytes (vendor source)\n\
+         Driver-exposed MDLA mask {:#x}\n\
+         MDLA revision {}\n\
+         Power test {}\n\
+         Model execution {}\n",
+        info.abi_version,
+        info.mdla_version >> 8,
+        info.mdla_version & 0xff,
+        info.mdla_cores,
+        info.vpu_cores,
+        info.command_bytes,
+        info.mdla_mask,
+        revision,
+        if info.capabilities & CAP_POWER_TEST != 0 {
+            "available on explicit request"
+        } else {
+            "unavailable"
+        },
+        if info.capabilities & CAP_INFERENCE != 0 {
+            "driver advertised, workload validation required"
+        } else {
+            "unavailable"
+        },
+    ))
+}
+
+fn inspect(power_test: bool) -> Result<(), String> {
+    let file =
+        File::open("/dev/apusys").map_err(|error| format!("cannot open /dev/apusys: {error}"))?;
+    let info: Info = query(&file, GET_INFO).map_err(|error| error.to_string())?;
+    validate(&info)?;
+    if power_test {
+        if info.capabilities & CAP_POWER_TEST == 0 {
+            return Err("driver does not support the power test".into());
+        }
+        let test: PowerTest = query(&file, POWER_TEST).map_err(|error| error.to_string())?;
+        if test.hw_revision == u32::MAX || test.reserved.iter().any(|&value| value != 0) {
+            return Err("invalid hardware test response".into());
+        }
+        println!("MDLA revision {:#010x}", test.hw_revision);
+        let state =
+            Path::new("/sys/bus/platform/devices/19036000.accelerator/power/runtime_status");
+        let after = fs::read_to_string(state).map_err(|error| error.to_string())?;
+        println!("Runtime power after register read {}", after.trim());
+        if after.trim() != "suspended" {
+            return Err("MDLA did not return to runtime suspend".into());
+        }
+    }
+    let info: Info = query(&file, GET_INFO).map_err(|error| error.to_string())?;
+    print!("{}", report(&info)?);
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let args = env::args().skip(1).collect::<Vec<_>>();
+    let power_test = match args.as_slice() {
+        [] => false,
+        [argument] if argument == "spec" => false,
+        [argument] if argument == "power-test" || argument == "--power-test" => true,
+        _ => {
+            eprintln!("usage: mt6885-apu [spec | power-test]");
+            return ExitCode::FAILURE;
+        }
+    };
+    match inspect(power_test) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Info {
+        Info {
+            abi_version: ABI_VERSION,
+            soc_id: 6885,
+            mdla_version: 0x0201,
+            mdla_cores: 2,
+            vpu_cores: 3,
+            command_bytes: 448,
+            mdla_mask: 1,
+            capabilities: CAP_INFO | CAP_POWER_TEST,
+            ..Info::default()
+        }
+    }
+
+    #[test]
+    fn abi_layout() {
+        assert_eq!(size_of::<Info>(), 64);
+        assert_eq!(size_of::<PowerTest>(), 16);
+        assert_eq!(GET_INFO, 0x8040_b700);
+        assert_eq!(POWER_TEST, 0x8010_b701);
+    }
+
+    #[test]
+    fn report_does_not_claim_execution_or_measured_revision() {
+        let text = report(&sample()).unwrap();
+        assert!(text.contains("Model execution unavailable"));
+        assert!(text.contains("MDLA revision unverified"));
+        assert!(text.contains("fuse availability unverified"));
+    }
+
+    #[test]
+    fn measured_revision_report() {
+        let mut info = sample();
+        info.capabilities |= CAP_HW_REVISION;
+        info.hw_revision = 0x210;
+        assert!(
+            report(&info)
+                .unwrap()
+                .contains("0x00000210 (hardware read)")
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_responses() {
+        for info in [
+            Info {
+                abi_version: 2,
+                ..sample()
+            },
+            Info {
+                mdla_version: 0x500,
+                ..sample()
+            },
+            Info {
+                soc_id: 6989,
+                ..sample()
+            },
+            Info {
+                mdla_cores: 0,
+                ..sample()
+            },
+            Info {
+                mdla_cores: 33,
+                ..sample()
+            },
+            Info {
+                mdla_mask: 0,
+                ..sample()
+            },
+            Info {
+                mdla_mask: 4,
+                ..sample()
+            },
+            Info {
+                command_bytes: 0,
+                ..sample()
+            },
+            Info {
+                capabilities: 0,
+                ..sample()
+            },
+            Info {
+                reserved: [1; 7],
+                ..sample()
+            },
+        ] {
+            assert!(validate(&info).is_err(), "{info:?}");
+        }
+    }
+
+    #[test]
+    fn accepts_largest_valid_mask_without_overflow() {
+        assert!(
+            validate(&Info {
+                mdla_cores: 32,
+                mdla_mask: u32::MAX,
+                ..sample()
+            })
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn wrong_device_is_rejected() {
+        let file = File::open("/dev/null").unwrap();
+        assert_eq!(
+            query::<Info>(&file, GET_INFO).unwrap_err().raw_os_error(),
+            Some(25)
+        );
+    }
+}
