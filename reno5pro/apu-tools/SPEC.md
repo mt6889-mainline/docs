@@ -1,94 +1,142 @@
 # MT6885 APU specification and implementation notes
 
-This is a source-derived engineering reference for the MT6885 and MT6889
-Linux port. It is not a complete MediaTek programming manual. Fields marked
-unverified must not be interpreted as working features or measured silicon
-capabilities.
+This reference describes the MT6885 and MT6889 Linux port using matching
+vendor source and device-owned test inputs. It is an incomplete engineering
+reference. Unverified entries remain unverified silicon capabilities.
 
-## Source-defined hardware
+## Hardware and current implementation
 
-| Item | Source description | Validation |
+| Item | Description | Validation |
 | --- | --- | --- |
 | APU generation | APU 3.0 | Vendor platform designation |
-| MDLA IP | MDLA 2.1, two engine instances | Vendor driver layout, per-chip availability unverified |
-| VPU | Three firmware-driven cores | Vendor layout, native startup unverified |
-| MDLA command | 448 bytes per command | Vendor register header and embedded unit-test command |
-| Shared RPC | Connection domain and VPU0/1/2, MDLA0/1 child domains | Native implementation under hardware test |
-| MDLA0 | Configuration 0x19034000, command bank 0x19036000, SPI 413 | Source-defined register map |
-| MDLA1 | Configuration 0x19038000, command bank 0x1903a000, SPI 414 | Source-defined register map, disabled in test profile |
-| RPC | 0x190f0000 | Source-defined register map |
-| APU IOMMUs | 0x19010000 and 0x19015000 | Native integration pending |
-| Initial clocks | 26 MHz | Deliberate bring-up setting, performance tuning pending |
-| Inference | Not exposed | DMA, interrupts and command execution pending |
+| MDLA command format | 1.5 | Device runtime selects its v1.5 callbacks for MT6885 |
+| MDLA instances | Two in vendor layout | MDLA0 tested, MDLA1 disabled, fuse availability unverified |
+| VPU | Three firmware-driven cores | Metadata inspected, native startup unfinished |
+| Command size | 448 bytes | Vendor header and two working reference workloads |
+| MDLA0 | Configuration 0x19034000, command bank 0x19036000, SPI 413 | Fixed workloads pass |
+| MDLA1 | Configuration 0x19038000, command bank 0x1903a000, SPI 414 | Disabled |
+| EDMA0 | 0x19027000, SPI 415 | Exact 64 KiB copy passes |
+| RPC | 0x190f0000 | Power cycles and idle shutdown tested |
+| South APU IOMMU | 0x19010000, SPI 393 | Shared translations and runtime PM tested |
+| North APU IOMMU | 0x19015000, SPI 398 | Shared translations and runtime PM tested |
+| Initial clocks | 26 MHz | Bring-up configuration, tuning pending |
+| General inference | Unavailable | No arbitrary model or command submission interface |
 
-The driver reports the source-defined physical layout separately from its
-exposed engine mask. That mask describes bound driver instances. It does
-not establish fuse availability, a successful inference test or aggregate
-performance. No TOPS figure or datatype coverage is advertised.
+The reported engine mask identifies driver instances. It does not establish
+fuse availability or aggregate throughput. No TOPS figure or general datatype
+coverage is advertised.
 
 ## Vendor implementation map
 
-All paths in this section are relative to the project workspace.
+Paths are relative to the project workspace.
 
 - `android_kernel_oppo_mt6889/drivers/misc/mediatek/apusys/power/2.0/mt6885/`
-  contains RPC sequencing, rail selection and clock dependencies.
+  provides RPC sequencing, rail selection and clock dependencies.
 - `android_kernel_oppo_mt6889/drivers/clk/mediatek/clk-mt6885-apu.c` and
-  `clk-gate.c` show gate banks and the vendor policy of preserving engine
-  clocks until the power island shuts down.
-- `android_kernel_oppo_mt6889/drivers/misc/mediatek/apusys/mdla/old_arch/mt6885/mdla_hw_reg.h`
-  defines command size, interrupt bits, register offsets and AXI controls.
-- `android_kernel_oppo_mt6889/drivers/misc/mediatek/apusys/mdla/old_arch/mt6885/mdla_plat.c`
-  implements reset configuration, completion handling and platform resources.
+  `clk-gate.c` describe gate banks and engine clocks during power-down.
+- `android_kernel_oppo_mt6889/drivers/misc/mediatek/apusys/mdla/old_arch/mt6885/`
+  provides command-register offsets, interrupts, AXI controls and reset setup.
 - `android_kernel_oppo_mt6889/drivers/misc/mediatek/apusys/mdla/old_arch/2.1/`
-  contains MDLA request scheduling and command management.
+  contains request scheduling and command management.
+- `android_kernel_oppo_mt6889/drivers/misc/mediatek/apusys/mnoc/mt6885/mnoc_hw.c`
+  describes the paired IOMMUs and EMI-specific fault-protection allocation.
+- `android_kernel_oppo_mt6889/drivers/misc/mediatek/apusys/edma/`
+  describes EDMA registers and external descriptors.
+- `android_kernel_oppo_mt6889/drivers/misc/mediatek/apusys/reviser/`
+  describes protected address boundaries and engine contexts.
 - `android_kernel_oppo_mt6889/drivers/misc/mediatek/apusys/midware/1.1/`
-  contains the vendor APUSYS userspace ABI and memory handling.
+  contains the vendor APUSYS ABI and memory handling.
 - `android_kernel_oppo_mt6889/arch/arm64/boot/dts/mediatek/mt6885.dts`
-  supplies addresses, interrupts and the vendor device layout.
+  supplies the vendor device layout.
 
-The stock MDLA test library contains a depthwise-convolution command,
-activation, weights, quantization table and golden output. These private
-inputs can provide an execution reference once native memory mappings and
-interrupts are implemented. Their presence does not prove the command has
-run successfully on this port. They are excluded from the package and Git.
+The directory named `mdla/old_arch/2.1` does not establish an MDLA 2.1
+command format. The device runtime selects v1.5 callbacks, and the newer
+vendor kernel routes MT6885 through its v1_x platform driver. The native
+metadata reports 0x0105. The separately read silicon revision is 0x00000100.
 
 ## Native Linux design
 
-The port uses the common clock framework, generic power domains, regulators
-and runtime PM. Device-tree nodes opt into the bring-up profile. The normal
-release profile keeps the unvalidated APU path disabled.
+The implementation uses common clocks, generic power domains, regulators,
+DMA APIs, IOMMU APIs and runtime PM. An opt-in device tree enables testing.
+The ordinary release profile leaves this path disabled.
 
-MDLA power-up precedes engine register access. Shutdown must keep the engine
-clocks available for the RPC handshake. A timed-out transition retains its
-resources and blocks further transitions until reboot, avoiding an unsafe
-supply drop while hardware state is uncertain.
+Engine power-up precedes register access. Engine clocks must remain
+available through RPC shutdown. Uncertain DMA completion retains mappings
+and power references until reboot. Bind and unbind controls are suppressed
+while timeout recovery remains incomplete.
 
-Native DMA and IOMMU integration must precede command submission. Initial
-execution should use a fixed, validated test workload and bounded completion
-waits. Arbitrary model compilation, imported buffers, scheduling and camera
-integration remain later steps. The VPU firmware path is separate from MDLA
-command submission and still needs its own loader and mailbox implementation.
+The native character device is `/dev/apusys` for MDLA0. A future MDLA1
+instance can use `/dev/apusys-mdla1`. Initial mode is 0600. General model
+compilation, imported buffers, scheduling and camera integration remain
+unfinished. VPU firmware startup needs a separate loader and mailbox path.
 
-## Device interface
+## Paired APU memory translation
 
-The diagnostic driver exposes `/dev/apusys` for MDLA0. An optional MDLA1
-instance uses `/dev/apusys-mdla1`. Nodes initially have mode `0600`.
-The interface is native Linux ABI version 1. Android vendor ioctls are
-unsupported. The installed `mt6885-apu.h` is the ABI definition.
+The south and north M4Us both serve interleaved EMI traffic and require the
+same page table. Code, data, VLM backing and reserved-data IOVA regions are
+allocation classes within that shared table. They do not select separate
+hardware IOMMUs. The APU address space covers 0x300000000–0x3ffffffff.
 
-| Query | Request | Response | Hardware activity |
+The first implementation initialized only the north M4U. Completion
+interrupts arrived, but large output regions retained their initial values.
+Cache changes, alternate backing addresses and timing changes did not fix
+the corruption. An independent EDMA copy reproduced missing blocks within
+a 64 KiB transfer, while its descriptor read back correctly.
+
+Initializing both units corrected both engines. Each engine has runtime
+power links to both IOMMUs. TLB invalidation reaches each active unit.
+Fault-protection buffers follow the EMI dispatch rule read through the
+memory-configuration syscon at 0x10002000, offset 0x50.
+
+Diagnostic 245 first passed EDMA and the 2 MiB MDLA comparison. Cleaned
+build 246 additionally passed the 31,744-byte depthwise comparison, then
+20 sequential cycles of all three tests and five concurrent MDLA/EDMA
+cycles. All compared bytes matched. Both IOMMUs and engines returned to
+runtime suspend. These results establish fixed-workload execution.
+
+## Native ABI
+
+The ABI version is 1. Structures use fixed-width integers and aligned
+64-bit members. Reserved response fields are zero. The installed C header
+is the authoritative layout.
+
+| Request | Response size | Hardware activity |
+| --- | --- | --- |
+| `MT6885_APU_GET_INFO` | 64 bytes | Cached metadata only |
+| `MT6885_APU_POWER_TEST` | 16 bytes | Resume, revision read, suspend |
+| `MT6885_APU_DMA_TEST` | 16 bytes | Coherent allocation and page-table checks |
+| `MT6885_APU_SELFTEST` | 32 bytes | Fixed depthwise execution and comparison |
+| `MT6885_APU_SELFTEST_MAXPOWER` | 32 bytes | Fixed convolution execution and comparison |
+
+Hardware tests require `CAP_SYS_ADMIN` and are serialized. Unsupported
+requests return `ENOTTY`. Vendor Android APUSYS ioctls are unsupported.
+The general-inference capability remains clear. A hardware revision is
+valid only when its capability bit is set.
+
+The self-test capability reports the diagnostic entry point. Success also
+requires an interrupt, completed command identifier 1, the expected byte
+count and zero mismatches. An interrupt alone cannot pass the test.
+
+The root-only EDMA diagnostic is a read from
+`/sys/kernel/debug/19027000.dma-controller/copy_test`. It submits a single
+fixed external descriptor with a deterministic source pattern. A successful
+read returns 65536 after every destination byte matches. This is not a
+general DMAengine interface.
+
+## Private test data
+
+The extractor reads two fixed unit-test vectors from the device-owned
+`libmdla_ut.so` using ELF symbols and load mappings. It never executes that
+library. Files and proprietary binaries remain private and untracked.
+
+| Vector | File bytes | Compared output bytes | Firmware path |
 | --- | --- | --- | --- |
-| Specification | `MT6885_APU_GET_INFO` | 64-byte `mt6885_apu_info` | Cached metadata only |
-| Power test | `MT6885_APU_POWER_TEST` | 16-byte `mt6885_apu_power_test` | Runtime resume, revision read, runtime suspend |
+| Depthwise | 593824 | 31744 | `mediatek/mt6885/mdla-depthwise.vec` |
+| Convolution | 5065828 | 2097152 | `mediatek/mt6885/mdla-maxpower.vec` |
 
-Both structures contain fixed-width 32-bit fields, with no pointers or
-architecture-sized members. Reserved response fields are zero. Unsupported
-requests return `ENOTTY`. The power test additionally requires
-`CAP_SYS_ADMIN`. It is synchronous and serialized against device removal.
-A cached hardware revision is valid only when its capability bit is set.
-The driver does not advertise the inference capability.
-
-The power test checks a register-access and power-management path. It does
-not test execution, DMA isolation, interrupt delivery, output correctness,
-performance or power efficiency. Specification output must preserve this
-distinction.
+The kernel checks exact file sizes and SHA-256 values before power-up. It
+allocates coherent DMA memory, copies fixed sections and patches only the
+known addresses, command ID and completion controls. No user addresses or
+arbitrary command buffers are accepted. The wait is bounded to two seconds.
+On timeout or uncertain completion, buffers and power remain held and the
+engine rejects further work until reboot.

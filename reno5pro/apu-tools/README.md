@@ -1,56 +1,79 @@
-# MT6885 APU native Linux bring-up tools
+# MT6885 APU native Linux tools
 
-This package contains native Linux diagnostics for the MT6885 and MT6889
-APU port. It has no Android, Bionic, Droidloom or Snap dependency.
+Native Arch Linux diagnostics for the MT6885 and MT6889 APU port use
+`/dev/apusys` and glibc. The package has no Android runtime dependency.
 
-**Model execution is not implemented yet.** A successful register read
-validates one part of the power and clock path. It does not establish DMA,
-interrupt handling, command submission or inference correctness.
+**MDLA0 now passes two fixed hardware workloads.** The depthwise test compares
+31,744 bytes and the convolution test compares 2,097,152 bytes. EDMA also
+passes a 65,536-byte copy. General model loading, model compilation, VPU
+execution and camera acceleration remain unfinished.
 
-## Tools
+## Commands
 
-`mt6885-apu-firmware FILE.img ...` inspects device-owned `cam_vpu1`,
-`cam_vpu2` and `cam_vpu3` partition dumps. It checks the MediaTek wrapper,
-firmware metadata version, lengths, table limits and metadata ranges, then
-lists VPU algorithm names. It never loads firmware or writes the device.
-The parsed layout follows the supplied MT6885 vendor VPU source. Code and
-algorithm payload semantics remain to be validated by the kernel loader.
+| Command | Purpose |
+| --- | --- |
+| `sudo mt6885-apu spec` | Report source-defined layout and driver capabilities without powering the engine |
+| `sudo mt6885-apu power-test` | Read the silicon revision and check runtime suspend afterward |
+| `sudo mt6885-apu dma-test` | Check a 64 KiB allocation against page-table translations |
+| `sudo mt6885-apu selftest` | Execute the fixed depthwise workload and compare its output |
+| `sudo mt6885-apu selftest-maxpower` | Execute the larger fixed convolution workload once and compare its output |
+| `sudo mt6885-apu edma-copy-test` | Copy and verify 64 KiB through EDMA |
+| `mt6885-apu-firmware FILE.img ...` | Inspect metadata and algorithm names in device-owned VPU partition dumps |
+| `mt6885-apu-vector LIBMDLA_UT.so OUTPUT.vec` | Extract the private depthwise reference vector |
+| `mt6885-apu-vector --maxpower LIBMDLA_UT.so OUTPUT.vec` | Extract the private convolution reference vector |
 
-`sudo mt6885-apu spec` queries the native `/dev/apusys` node. It reports
-the APU generation, MDLA IP version, source-defined engine layout, command
-size, exposed engines and driver capabilities. The report labels values
-derived from the vendor source. A hardware revision appears only after a
-successful register read. Reading the specification leaves the engine idle.
-`mt6885-apu-info` remains an alias for compatibility.
+`mt6885-apu-info` is an alias for `mt6885-apu`. The `maxpower` command name
+identifies a vendor test vector. It performs one bounded workload and does
+not select an overclock or change voltage.
 
-`sudo mt6885-apu power-test` requests one revision read through the native
-ioctl and verifies the engine returns to runtime suspend. This requires the
-separate APU bring-up kernel profile. An unvalidated power transition can
-fail or require a restart. Keep recovery access available for initial tests.
+## Diagnostic kernel and private inputs
 
-The node is root-only during bring-up. The versioned native Linux ioctl
-interface accepts specification and power-test queries. It does not accept
-the Android vendor APUSYS ioctl ABI. No model submission, arbitrary register
-access or DMA mappings are exposed. `SPEC.md` documents the source evidence,
-ABI and remaining work. The package installs the corresponding C header at
-`/usr/include/mt6885-apu.h`.
+Hardware tests require the opt-in APU kernel profile. The ordinary release
+profile leaves the APU nodes disabled. Only MDLA0 and EDMA0 are enabled in
+the tested profile. MDLA1 and all three VPU cores remain disabled.
+
+The vector extractor reads ELF symbols and load mappings without loading or
+executing the stock library. Its output is created with mode 0600. Vectors,
+firmware, stock binaries and decompilation are excluded from this package
+and Git history. The firmware inspector reads metadata only.
+
+For hardware self-tests, supply the extracted files through the Linux
+firmware loader as `mediatek/mt6885/mdla-depthwise.vec` and
+`mediatek/mt6885/mdla-maxpower.vec`. Initial tests use a RAM-only firmware
+directory. Nothing is installed automatically. The kernel checks each
+vector's exact length and SHA-256 before powering the engine.
+
+The versioned native ioctl interface exposes metadata, revision, mapping
+and fixed-workload diagnostics. It accepts no arbitrary command buffers,
+user-managed DMA mappings or vendor Android APUSYS ioctls. The node starts
+with mode 0600. Active hardware tests also require `CAP_SYS_ADMIN`.
+
+Each workload has a two-second completion timeout. If completion becomes
+uncertain, the driver retains DMA buffers and power references, then
+refuses further submissions until reboot. Manual bind and unbind controls
+are suppressed. Keep recovery access available during further bring-up.
+
+## Validation
+
+Diagnostic 246 passed 20 sequential cycles of both MDLA tests and EDMA,
+followed by five concurrent MDLA/EDMA cycles. Every comparison matched.
+Both IOMMUs and both engines returned to runtime suspend. These checks do
+not establish sustained performance, energy efficiency or general inference.
+The paired IOMMU correction and remaining work are described in `SPEC.md`.
 
 ## Package build
 
-Run `makepkg` in this directory on Arch Linux ARM. For a host-side cross
-build, use the same AArch64 glibc sysroot and Rust target used for the other
-device packages. The recipe invokes `rustc` directly and needs no registry
-dependencies. Keep `TMPDIR`, `BUILDDIR` and `PKGDEST` within the project.
-`APU_BIN_DIR` can select prebuilt AArch64 glibc binaries for host packaging.
-The recipe checks their machine type and dynamic linker before packaging.
+Run `makepkg` in this directory on Arch Linux ARM. The recipe invokes
+`rustc` directly and needs no registry dependencies. `APU_BIN_DIR` can select
+cross-built AArch64 glibc binaries for host packaging. The recipe checks
+their machine type and dynamic linker. Keep `TMPDIR`, `BUILDDIR` and
+`PKGDEST` within the project workspace.
 
-Firmware and proprietary binaries are private inputs under
-`.work/npu/blobs`. They are excluded from this package and Git history.
+The package installs its native ABI header at `/usr/include/mt6885-apu.h`.
 
 ## Analysis helper
 
 `ApuInterface.java` is a Ghidra script for selected ELF function offsets.
-Its arguments are an output directory followed by offsets. Decompilation
-is supporting evidence and must be checked against disassembly and the
-matching vendor source. Generated decompilation stays in the private
-workspace.
+Arguments are an output directory followed by offsets. Check decompilation
+against disassembly and matching vendor source. Generated output stays in
+the private workspace.
