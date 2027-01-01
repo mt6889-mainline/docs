@@ -3,6 +3,8 @@
 
 use std::{env, fs::File, io::Read, ops::Range, path::Path, process::ExitCode};
 
+mod vpu;
+
 const MTK_HEADER_SIZE: usize = 512;
 const VPU_HEADER_SIZE: usize = 100;
 const MAX_IMAGE_SIZE: u64 = 32 * 1024 * 1024;
@@ -134,7 +136,7 @@ fn parse(data: &[u8]) -> Result<Image, String> {
     })
 }
 
-fn inspect(path: &Path) -> Result<(), String> {
+fn inspect(path: &Path, check_load: bool) -> Result<(), String> {
     let mut data = Vec::new();
     File::open(path)
         .map_err(|error| error.to_string())?
@@ -159,6 +161,23 @@ fn inspect(path: &Path) -> Result<(), String> {
         image.preload_names.len(),
         image.algorithm_names.len()
     );
+    if check_load {
+        for core in vpu::prepare(&data, &image)? {
+            println!(
+                "  Offline VPU{} boot entry {:#010x}, {} load segments, {} ELF zero-fill bytes",
+                core.core, core.entry, core.load_segments, core.zero_fill_bytes
+            );
+            for region in &core.regions {
+                println!(
+                    "    {} {:#010x}, {} staged bytes",
+                    region.name,
+                    region.address,
+                    region.bytes.len()
+                );
+            }
+        }
+        println!("Offline staging only. No IOMMU mapping or firmware execution.");
+    }
     for algorithm in &image.preload_names {
         println!("  preload {algorithm}");
     }
@@ -169,13 +188,17 @@ fn inspect(path: &Path) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    let paths = env::args_os().skip(1).collect::<Vec<_>>();
+    let mut paths = env::args_os().skip(1).collect::<Vec<_>>();
+    let check_load = paths.first().is_some_and(|arg| arg == "--check-load");
+    if check_load {
+        paths.remove(0);
+    }
     if paths.is_empty() {
-        eprintln!("usage: apu-firmware FILE.img [FILE.img ...]");
+        eprintln!("usage mt6885-apu-firmware [--check-load] FILE.img ...");
         return ExitCode::FAILURE;
     }
     for path in paths {
-        if let Err(error) = inspect(Path::new(&path)) {
+        if let Err(error) = inspect(Path::new(&path), check_load) {
             eprintln!("{} — {error}", Path::new(&path).display());
             return ExitCode::FAILURE;
         }
@@ -187,7 +210,7 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
 
-    fn put(data: &mut [u8], offset: usize, value: u32) {
+    pub(super) fn put(data: &mut [u8], offset: usize, value: u32) {
         data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
     }
 

@@ -286,3 +286,31 @@ by an output-copy fault releases memory and suspends normally. Uncertain
 hardware completion retains DMA backing and power until reboot. The
 fixed-model capability is independent of general-inference capability.
 Only native AArch64 userspace has been exercised on the device.
+
+
+## VPU boot ELF layout
+
+The code-data area of `cam_vpu1` starts after its VPU metadata header. Its
+code-segment offsets are relative to that area. It contains three 32-bit,
+little-endian Xtensa executables with reset entries 0x7da00000, 0x7e300000
+and 0x7ec00000. Each has 35 program headers, including 14 nonempty PT_LOAD
+entries. Ten contain file bytes and agree with the partition code table.
+Four describe zero-initialized memory omitted from that table.
+
+Per-core staging allocates a 1 MiB reset window, a 3 MiB main window,
+256 KiB local data bank at 0x7ff00000 and 192 KiB local instruction bank
+at 0x7ff40000. The local addresses alias separately within each core, so
+those banks remain separate images. Pure BSS and segment tails initialize
+to zero. Executable entry bytes must belong to an initialized load segment.
+
+The main executable images are not all page-aligned within the partition.
+The offline loader resolves them by their reset entries and cross-checks
+all initialized program segments against the partition table. It accepts
+one unambiguous executable per described core and caps program-header
+counts. Twelve complete staged bank images match a separate pyelftools
+reference implementation. No proprietary code is executed by preparation.
+
+Hardware startup still requires reserved fixed IOVAs, paired-IOMMU links,
+local-memory transfer, protected VPU contexts, power and clocks, interrupt
+handling and a bounded mailbox-ready handshake. Offline staging establishes
+memory-image preparation only. It does not establish successful VPU boot.

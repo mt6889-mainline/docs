@@ -19,7 +19,7 @@
 | Two complete fixed models | Working for execution and repeatability | Both 73-command streams complete with input-dependent output, numerical accuracy unverified |
 | General model execution | Not implemented | Compiler/runtime and model-submission interface remain |
 | MDLA1 | Untested | Disabled in the test profile |
-| VPU cores | Not working yet | Firmware metadata inspected, startup path unfinished |
+| VPU cores | Not working yet | Three boot images prepare offline and match an independent ELF loader, hardware startup unfinished |
 | Camera acceleration | Not implemented | Requires an inference or processing pipeline |
 | Performance and efficiency | Unverified | Bring-up clocks, no sustained benchmark yet |
 
@@ -65,7 +65,7 @@ the APU path disabled. No Snap or Android runtime is required.
 
 Host validation covers arm64 W=1 components, the full Image and DTB,
 strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
-61 tool unit tests. Device checks cover numerical comparisons, concurrent
+69 tool unit tests. Device checks cover numerical comparisons, concurrent
 transfers, mapping checks, runtime PM and native ABI error handling.
 
 The fixed-workload drivers bound completion waits and retain DMA backing
@@ -98,7 +98,7 @@ while the changed input changes over 233,000 output bytes. Five paired model
 cycles with concurrent EDMA also pass. Both engines and IOMMUs suspend after
 testing. Altered model files and unprivileged inherited debugfs descriptors
 are rejected. Numerical accuracy and camera acceleration remain unverified.
-The native Arch tools are version 0.7.0.
+The native Arch tools are version 0.8.0.
 
 
 Diagnostic 250 adds bounded native model I/O through `/dev/apusys`.
@@ -108,3 +108,9 @@ digests. Thirty-one native ABI and error-handling checks pass, including
 concurrent callers, overlapping user buffers and recovery after an output
 copy fault. Private test models currently live in RAM and need supplying
 after reboot. General model execution and numerical accuracy remain open.
+
+
+Native VPU preparation now reconstructs all three Xtensa boot images,
+including the zero-initialized regions absent from the partition code table.
+All twelve reset/main/local-data/local-instruction images match an
+independent ELF loader byte-for-byte. Hardware VPU startup remains unfinished.

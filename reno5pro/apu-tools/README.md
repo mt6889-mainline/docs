@@ -100,7 +100,7 @@ diagnostics below additionally test execution. Quantization and independent
 model-output validation remain unfinished.
 
 The parser, loader and diagnostic exporter have 29 unit tests. Including
-model I/O and the other tools, the package has 61 unit tests. Proprietary
+model I/O and the other tools, the package has 69 unit tests. Proprietary
 model payloads remain outside the package and Git history.
 
 The inspector also audits candidate tag-2 references and command-record
@@ -225,3 +225,26 @@ The package installs no proprietary models and changes no firmware search
 path. Current device testing keeps private files in RAM, so those files
 must be supplied again after reboot. Fixed-model capability identifies this
 bounded interface. General-inference capability remains clear.
+
+
+## VPU boot-image preparation
+
+`mt6885-apu-firmware --check-load PRIVATE_CAM_VPU1.img` prepares all three
+Xtensa boot images offline. The metadata table describes 30 initialized
+segments. The embedded ELF32 program tables additionally describe 12
+zero-only segments across the three cores. Each core needs 898,144 bytes
+of ELF zero-fill. Omitting those regions would leave required firmware
+state uninitialized.
+
+The native loader checks the Xtensa machine and executable entry, source
+bounds, known memory banks, destination overlap and agreement between ELF
+loads and partition metadata. It stages reset, main, local data and local
+instruction banks independently per core. All twelve complete bank images
+match an independent ELF loader byte-for-byte. New unit tests cover
+truncation, unknown machines, invalid extents, overlap, unsupported banks,
+metadata disagreement and ambiguous boot images.
+
+This command accesses no device node and writes no firmware files. VPU
+power-up, fixed IOVA mappings, local-memory loading and the startup mailbox
+handshake remain unfinished. The two algorithm-only partitions can still
+be inspected without `--check-load`.
