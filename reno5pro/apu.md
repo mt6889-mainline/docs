@@ -14,12 +14,14 @@
 | MDLA0 convolution workload | Working in fixed tests | All 2,097,152 output bytes match |
 | 73-command MDLA chain | Working in fixed tests | All 2,317,312 bytes match, ten concurrent EDMA cycles pass |
 | Native model preparation | Working offline for two models | Complete buffer images match an independent reference |
-| Runtime power-off | Working in tested cycles | Both engines and both IOMMUs return to suspend |
+| Runtime power-off | Working in tested cycles | MDLA0, EDMA0, VPU0 and both IOMMUs return to suspend |
 | Compiled-model inspection | Working for one format | Two device-owned camera models parse completely |
 | Two complete fixed models | Working for execution and repeatability | Both 73-command streams complete with input-dependent output, numerical accuracy unverified |
 | General model execution | Not implemented | Compiler/runtime and model-submission interface remain |
 | MDLA1 | Untested | Disabled in the test profile |
-| VPU cores | Not working yet | Three boot images prepare offline and match an independent ELF loader, hardware startup unfinished |
+| VPU0 firmware boot | Working in fixed tests | Ready interrupt and power-down pass, including ten concurrent MDLA/EDMA cycles |
+| VPU algorithms | Not implemented | Boot succeeds, algorithm loading and execution remain |
+| VPU1 and VPU2 | Untested | Images prepare offline, cores disabled |
 | Camera acceleration | Not implemented | Requires an inference or processing pipeline |
 | Performance and efficiency | Unverified | Bring-up clocks, no sustained benchmark yet |
 
@@ -65,7 +67,7 @@ the APU path disabled. No Snap or Android runtime is required.
 
 Host validation covers arm64 W=1 components, the full Image and DTB,
 strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
-71 tool unit tests. Device checks cover numerical comparisons, concurrent
+74 tool unit tests. Device checks cover numerical comparisons, concurrent
 transfers, mapping checks, runtime PM and native ABI error handling.
 
 The fixed-workload drivers bound completion waits and retain DMA backing
@@ -73,7 +75,7 @@ and power if completion becomes uncertain. Recovery currently requires a
 reboot in that case. Manual bind and unbind controls are suppressed.
 
 Next work is a native model/runtime interface and independently validated
-command generation. VPU startup and higher clock operation remain separate
+command generation. VPU algorithms and higher clock operation remain separate
 bring-up tasks. The implementation reference is `apu-tools/SPEC.md`.
 
 The native model inspector additionally parses two device-owned camera
@@ -98,7 +100,7 @@ while the changed input changes over 233,000 output bytes. Five paired model
 cycles with concurrent EDMA also pass. Both engines and IOMMUs suspend after
 testing. Altered model files and unprivileged inherited debugfs descriptors
 are rejected. Numerical accuracy and camera acceleration remain unverified.
-The native Arch tools are version 0.9.0.
+The native Arch tools are version 0.10.0.
 
 
 Diagnostic 250 adds bounded native model I/O through `/dev/apusys`.
@@ -113,11 +115,25 @@ after reboot. General model execution and numerical accuracy remain open.
 Native VPU preparation now reconstructs all three Xtensa boot images,
 including the zero-initialized regions absent from the partition code table.
 All twelve reset/main/local-data/local-instruction images match an
-independent ELF loader byte-for-byte. Hardware VPU startup remains unfinished.
+independent ELF loader byte-for-byte. VPU0 hardware startup now passes too.
 
 
 Local-memory transfer descriptors are prepared too. All three 4 KiB boot
 bundles match an independent implementation, and nine existing algorithm
-headers confirm file-backed and zero-fill record encoding. Kernel 250
-remains running. No VPU hardware startup or physical-memory dump was
-performed during this preparation.
+headers confirm file-backed and zero-fill record encoding. This preparation
+used no physical-memory dump. Diagnostic 252 subsequently booted VPU0.
+
+## Current VPU validation
+
+Diagnostic 252 reaches VPU0 firmware-ready in 7.6 ms on the first test and
+8.0–10.9 ms across ten additional boots with simultaneous MDLA and EDMA.
+Each reports one interrupt. All engines and IOMMUs suspend after each
+cycle. Altered and truncated firmware and unprivileged inherited descriptors
+are rejected. The 31 native MDLA ABI checks still pass. Denial and Droidloom
+are active, with existing userspace unchanged.
+
+The native package adds `mt6885-apu vpu-boot-test` and an offline VPU0 image
+export command. Private firmware stays in RAM and is excluded from packages
+and Git. VPU0 boot is working for diagnostics. VPU algorithms, general model
+compilation, complete-model numerical accuracy and camera acceleration remain
+unfinished.

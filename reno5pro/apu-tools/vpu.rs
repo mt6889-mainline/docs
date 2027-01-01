@@ -283,6 +283,37 @@ pub(super) fn prepare(data: &[u8], parsed: &Image) -> Result<Vec<CoreImage>> {
     Ok(cores)
 }
 
+// An internal, digest-checked diagnostic image. Never distribute proprietary bytes.
+pub(super) fn boot_test_image(data: &[u8], parsed: &Image) -> Result<Vec<u8>> {
+    if parsed.name != "cam_vpu1" {
+        return Err("VPU boot export requires the cam_vpu1 partition".into());
+    }
+    let core = prepare(data, parsed)?
+        .into_iter()
+        .find(|core| core.core == 0)
+        .ok_or("partition has no VPU0 boot image")?;
+    if core.local_image.len() != 4096 {
+        return Err("VPU0 local image exceeds the fixed diagnostic layout".into());
+    }
+    let mut image = Vec::with_capacity(0x401000);
+    for (name, address, length) in [
+        ("reset", 0x7da00000, 0x100000),
+        ("main", 0x7db00000, 0x300000),
+    ] {
+        let region = core
+            .regions
+            .iter()
+            .find(|region| region.name == name)
+            .ok_or("missing VPU0 program bank")?;
+        if region.address != address || region.bytes.len() != length {
+            return Err("unexpected VPU0 bank layout".into());
+        }
+        image.extend_from_slice(&region.bytes);
+    }
+    image.extend_from_slice(&core.local_image);
+    Ok(image)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -360,6 +391,33 @@ mod tests {
         assert_eq!(&core.regions[3].bytes[..2], &[9, 10]);
         assert!(core.regions[2].bytes.iter().all(|&byte| byte == 0));
     }
+    #[test]
+    fn boot_test_export_preserves_program_banks_and_local_bundle() {
+        let data = fixture();
+        let parsed = parse(&data).unwrap();
+        let image = boot_test_image(&data, &parsed).unwrap();
+        let core = check(&data).unwrap().remove(0);
+        assert_eq!(image.len(), 0x401000);
+        assert_eq!(&image[..0x100000], &core.regions[0].bytes);
+        assert_eq!(&image[0x100000..0x400000], &core.regions[1].bytes);
+        assert_eq!(&image[0x400000..], &core.local_image);
+        assert_eq!(&image[..4], &[1, 2, 3, 4]);
+        assert_eq!(&image[0x100000..0x100008], &[5, 6, 7, 8, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn boot_test_export_rejects_other_partitions_and_invalid_elf() {
+        let mut data = fixture();
+        data[15] = b'2';
+        assert!(boot_test_image(&data, &parse(&data).unwrap()).is_err());
+        data = fixture();
+        data[672 + 18] = 0;
+        assert!(boot_test_image(&data, &parse(&data).unwrap()).is_err());
+        data = fixture();
+        put(&mut data, 512 + 52, 0);
+        assert!(boot_test_image(&data, &parse(&data).unwrap()).is_err());
+    }
+
     #[test]
     fn local_memory_header_payload_and_zero_fill_marker() {
         let segments = [

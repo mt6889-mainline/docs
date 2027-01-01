@@ -6,8 +6,9 @@ Native Arch Linux diagnostics for the MT6885 and MT6889 APU port use
 **MDLA0 now passes two fixed hardware workloads.** The depthwise test compares
 31,744 bytes and the convolution test compares 2,097,152 bytes. EDMA also
 passes a 65,536-byte copy. Two complete 73-command models also execute with deterministic, input-dependent
-output. Their numerical accuracy, general model loading, compilation, VPU
-execution and camera acceleration remain unfinished.
+output. VPU0 firmware also boots and returns to runtime suspend. Complete-model
+numerical accuracy, general model loading, compilation, VPU algorithms and
+camera acceleration remain unfinished.
 
 ## Commands
 
@@ -21,6 +22,7 @@ execution and camera acceleration remain unfinished.
 | `sudo mt6885-apu chain-test` | Submit 73 fixed depthwise commands and compare every separate output |
 | `sudo mt6885-apu model-test` | Run three fixed portrait-model passes and check input dependence and repeatability |
 | `sudo mt6885-apu model-landscape-test` | Perform the same checks with the landscape model |
+| `sudo mt6885-apu vpu-boot-test` | Boot the fixed private VPU0 image and verify ready state, one interrupt and runtime suspend |
 | `sudo mt6885-apu edma-copy-test` | Copy and verify 64 KiB through EDMA |
 | `mt6885-apu-firmware FILE.img ...` | Inspect metadata and algorithm names in device-owned VPU partition dumps |
 | `mt6885-apu-vector LIBMDLA_UT.so OUTPUT.vec` | Extract the private depthwise reference vector |
@@ -33,13 +35,13 @@ not select an overclock or change voltage.
 ## Diagnostic kernel and private inputs
 
 Hardware tests require the opt-in APU kernel profile. The ordinary release
-profile leaves the APU nodes disabled. Only MDLA0 and EDMA0 are enabled in
-the tested profile. MDLA1 and all three VPU cores remain disabled.
+profile leaves the APU nodes disabled. MDLA0, EDMA0 and VPU0 are enabled in
+the tested profile. MDLA1, VPU1 and VPU2 remain disabled.
 
 The vector extractor reads ELF symbols and load mappings without loading or
 executing the stock library. Its output is created with mode 0600. Vectors,
 firmware, stock binaries and decompilation are excluded from this package
-and Git history. The firmware inspector reads metadata only.
+and Git history. The firmware tool inspects and prepares files without executing their code.
 
 For hardware self-tests, supply the extracted files through the Linux
 firmware loader as `mediatek/mt6885/mdla-depthwise.vec` and
@@ -100,7 +102,7 @@ diagnostics below additionally test execution. Quantization and independent
 model-output validation remain unfinished.
 
 The parser, loader and diagnostic exporter have 29 unit tests. Including
-model I/O and the other tools, the package has 71 unit tests. Proprietary
+model I/O and the other tools, the package has 74 unit tests. Proprietary
 model payloads remain outside the package and Git history.
 
 The inspector also audits candidate tag-2 references and command-record
@@ -244,10 +246,10 @@ match an independent ELF loader byte-for-byte. New unit tests cover
 truncation, unknown machines, invalid extents, overlap, unsupported banks,
 metadata disagreement and ambiguous boot images.
 
-This command accesses no device node and writes no firmware files. VPU
-power-up, fixed IOVA mappings, local-memory loading and the startup mailbox
-handshake remain unfinished. The two algorithm-only partitions can still
-be inspected without `--check-load`.
+This command accesses no device node and writes no firmware files. The
+separate export and hardware test commands below exercise VPU0 startup.
+The two algorithm-only partitions can still be inspected without
+`--check-load`.
 
 
 The loader also prepares a local-memory transfer bundle for each boot
@@ -257,4 +259,28 @@ All three bundles match a separate ELF-based implementation. The record
 headers and allocation sizes also agree with nine existing preloaded
 algorithm descriptors, covering both file-backed and zero-fill records.
 The source partition stores those headers separately from the ELF data.
-A hardware VPU handshake has not been attempted.
+Diagnostic 252 verifies the VPU0 firmware-ready handshake.
+
+## VPU0 firmware boot test
+
+Prepare the private file offline with
+`mt6885-apu-firmware --prepare-boot-test PRIVATE_CAM_VPU1.img NEW_PRIVATE.bin`.
+The output must be new and is created with mode 0600. It concatenates the
+1 MiB reset bank, 3 MiB main bank and 4 KiB local-memory bundle. The native
+export matches the independent preparation byte-for-byte. It contains
+proprietary firmware and must stay outside packages and public history.
+
+Supply that file through the firmware loader as
+`mediatek/mt6885/vpu0-boot.bin`. The kernel requires its exact size and
+SHA-256 before powering VPU0. Run `sudo mt6885-apu vpu-boot-test` with the
+opt-in kernel. The test starts the fixed firmware, waits up to two seconds
+for ready, verifies its mailbox result and powers the core down before
+removing its fixed-address mappings. It accepts no user commands.
+
+Diagnostic 252 first reached ready in 7.6 ms with one interrupt. Ten mixed
+cycles with simultaneous MDLA and EDMA passed in 8.0–10.9 ms per VPU boot.
+All three engines and both IOMMUs returned to runtime suspend after each
+cycle. Altered and truncated firmware is rejected before power-up, and an
+inherited descriptor rejects an unprivileged read. Denial and Droidloom
+remain active. VPU algorithm execution, dynamic firmware loading and
+performance tuning remain unfinished.

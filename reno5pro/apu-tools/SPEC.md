@@ -11,7 +11,7 @@ reference. Unverified entries remain unverified silicon capabilities.
 | APU generation | APU 3.0 | Vendor platform designation |
 | MDLA command format | 1.5 | Device runtime selects its v1.5 callbacks for MT6885 |
 | MDLA instances | Two in vendor layout | MDLA0 tested, MDLA1 disabled, fuse availability unverified |
-| VPU | Three firmware-driven cores | Metadata inspected, native startup unfinished |
+| VPU | Three firmware-driven cores | VPU0 fixed-firmware boot tested, VPU1 and VPU2 disabled |
 | Command size | 448 bytes | Vendor header and two working reference workloads |
 | MDLA0 | Configuration 0x19034000, command bank 0x19036000, SPI 413 | Fixed workloads pass |
 | MDLA1 | Configuration 0x19038000, command bank 0x1903a000, SPI 414 | Disabled |
@@ -310,10 +310,10 @@ one unambiguous executable per described core and caps program-header
 counts. Twelve complete staged bank images match a separate pyelftools
 reference implementation. No proprietary code is executed by preparation.
 
-Hardware startup still requires reserved fixed IOVAs, paired-IOMMU links,
-local-memory transfer, protected VPU contexts, power and clocks, interrupt
-handling and a bounded mailbox-ready handshake. Offline staging establishes
-memory-image preparation only. It does not establish successful VPU boot.
+Diagnostic 252 adds the fixed-address mappings, paired-IOMMU links,
+local-memory transfer, protected VPU context, power and clocks, interrupt
+handling and bounded mailbox-ready handshake for VPU0. The other two cores
+are prepared offline and remain disabled.
 
 
 ### Local-memory transfer descriptor
@@ -331,10 +331,49 @@ Six existing descriptors from `cam_vpu1` and three from `cam_vpu2` confirm
 the record headers and allocation sizes exactly. The raw partitions store
 local-memory headers separately from ELF segment data, so the header's
 allocation length must not be treated as an inline source-file span.
-These results establish offline descriptor construction. Hardware loading
-and the VPU startup handshake remain unverified.
+These offline checks precede the successful VPU0 loading and startup
+handshake in diagnostic 252. Algorithm execution remains unverified.
 
 The bootloader's reserved VPU region was identified through the live
 device tree. No physical-memory dump was taken. A temporary memory-access
-build was abandoned before installation, and the tested kernel remains
-on the phone.
+build was abandoned before installation. Diagnostic 252 keeps physical
+memory access disabled.
+
+
+## VPU0 boot diagnostic
+
+The initial driver enables VPU0 only. Its control syscon is 0x19030000,
+local memories are 0x1d100000 and 0x1d140000, and the interrupt is SPI 419.
+The general-data DMA aperture reserves the VPU code range from allocation.
+The driver verifies that reservation before mapping aliases at fixed IOVA
+0x37da00000 through the shared IOMMU domain. The normal DMA allocation owns
+the backing pages, local bundle and 0x12000-byte work area. The program alias
+covers 4 MiB. All addresses use boundary 3.
+
+The internal boot image concatenates the fully zero-initialized reset and
+main banks with the local bundle, for 4,198,400 bytes. Its SHA-256 is
+`8bb6ae5f64e2d371bb6bc8483574219be7ea1ba3dd090e6524ab9d7560d0aa01`.
+The private image is requested as `mediatek/mt6885/vpu0-boot.bin` and checked
+before power-up. No firmware is embedded in the source or Arch package.
+
+Protected REVISER calls select VPU0 boundary 3 and context 0 while retaining
+MDLA and EDMA boundary fields. The driver stalls and resets the core, selects
+the fixed reset vector, supplies local-transfer and work addresses, enables
+the completion interrupt and releases the stall. Ready requires INFO17
+0x10100 and INFO0 low byte 1. The test waits at most two seconds. After the
+interrupt it waits for PWAIT, stalls the core and completes RPC power-down
+before unmapping program aliases and freeing the DMA allocation.
+
+The root-only debugfs file `/sys/kernel/debug/1d100000.dsp/boot_test`
+returns state, status, interrupt count and elapsed nanoseconds. Each read
+requires CAP_SYS_ADMIN, including reads through inherited descriptors.
+Uncertain completion retains mappings and backing and blocks further tests
+until reboot. An incomplete alias unmap also retains backing. No stable
+VPU ioctl or arbitrary firmware interface is introduced.
+
+Ten concurrent VPU/MDLA/EDMA cycles pass on diagnostic 252. VPU0 reports
+0x10100, status 1 and one interrupt each time, then all engines and IOMMUs
+suspend. Corrupt or truncated files are rejected without powering the core.
+An unprivileged inherited descriptor returns EPERM. Existing 31 native
+MDLA ABI checks also pass. These results establish VPU0 boot and shutdown.
+Algorithm loading, algorithm metadata queries and D2D execution remain open.

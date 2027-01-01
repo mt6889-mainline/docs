@@ -221,6 +221,24 @@ fn verify_model_diagnostic(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn verify_vpu_boot(text: &str) -> Result<u64, String> {
+    let fields: Vec<_> = text.split_whitespace().collect();
+    if fields.len() != 4
+        || fields[0] != "state=0x10100"
+        || fields[1] != "status=0x1"
+        || fields[2] != "interrupts=1"
+    {
+        return Err("invalid VPU0 ready state or interrupt count".into());
+    }
+    let elapsed = fields[3]
+        .strip_prefix("elapsed_ns=")
+        .filter(|value| !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|&value| value > 0 && value <= 2_000_000_000)
+        .ok_or("invalid VPU0 boot duration")?;
+    Ok(elapsed)
+}
+
 fn inspect(command: &str) -> Result<(), String> {
     let file =
         File::open("/dev/apusys").map_err(|error| format!("cannot open /dev/apusys: {error}"))?;
@@ -316,6 +334,29 @@ fn inspect(command: &str) -> Result<(), String> {
             "Fixed-model completion and repeatability pass. Numerical accuracy remains unverified."
         );
     }
+    if command == "vpu-boot-test" {
+        let mut text = String::new();
+        File::open("/sys/kernel/debug/1d100000.dsp/boot_test")
+            .map_err(|error| error.to_string())?
+            .take(257)
+            .read_to_string(&mut text)
+            .map_err(|error| error.to_string())?;
+        if text.len() > 256 {
+            return Err("oversized VPU0 boot report".into());
+        }
+        let elapsed = verify_vpu_boot(&text)?;
+        let state =
+            fs::read_to_string("/sys/bus/platform/devices/1d100000.dsp/power/runtime_status")
+                .map_err(|error| error.to_string())?;
+        if state.trim() != "suspended" {
+            return Err("VPU0 did not return to runtime suspend".into());
+        }
+        println!(
+            "VPU0 firmware ready in {:.3} ms, one interrupt, runtime suspended",
+            elapsed as f64 / 1_000_000.0
+        );
+        println!("Firmware boot checked. VPU algorithm execution remains unavailable.");
+    }
     let info: Info = query(&file, GET_INFO).map_err(|error| error.to_string())?;
     print!("{}", report(&info)?);
     Ok(())
@@ -336,6 +377,7 @@ fn main() -> ExitCode {
                 "chain-test",
                 "model-test",
                 "model-landscape-test",
+                "vpu-boot-test",
             ]
             .contains(&argument.as_str()) =>
         {
@@ -344,7 +386,7 @@ fn main() -> ExitCode {
         [argument] if argument == "--power-test" => "power-test",
         _ => {
             eprintln!(
-                "usage mt6885-apu [spec | power-test | dma-test | selftest | selftest-maxpower | edma-copy-test | chain-test | model-test | model-landscape-test]"
+                "usage mt6885-apu [spec | power-test | dma-test | selftest | selftest-maxpower | edma-copy-test | chain-test | model-test | model-landscape-test | vpu-boot-test]"
             );
             return ExitCode::FAILURE;
         }
@@ -405,6 +447,26 @@ mod tests {
             format!("{valid}unexpected\n"),
         ] {
             assert!(verify_model_diagnostic(&invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn vpu_boot_requires_exact_ready_state_and_bounded_duration() {
+        let valid = "state=0x10100 status=0x1 interrupts=1 elapsed_ns=7599923\n";
+        assert_eq!(verify_vpu_boot(valid).unwrap(), 7599923);
+        for invalid in [
+            String::new(),
+            valid.replace("0x10100", "0x100"),
+            valid.replace("status=0x1", "status=0x2"),
+            valid.replace("interrupts=1", "interrupts=0"),
+            valid.replace("interrupts=1", "interrupts=2"),
+            valid.replace("7599923", "0"),
+            valid.replace("7599923", "+7599923"),
+            valid.replace("7599923", "2000000001"),
+            valid.replace("7599923", "18446744073709551616"),
+            format!("{valid}unexpected"),
+        ] {
+            assert!(verify_vpu_boot(&invalid).is_err(), "{invalid}");
         }
     }
 

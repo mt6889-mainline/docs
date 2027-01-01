@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Inspect the device-owned MT6885 VPU partition headers without loading code.
 
-use std::{env, fs::File, io::Read, ops::Range, path::Path, process::ExitCode};
+use std::{
+    env,
+    fs::File,
+    io::{Read, Write},
+    ops::Range,
+    path::Path,
+    process::ExitCode,
+};
 
 mod vpu;
 
@@ -136,7 +143,7 @@ fn parse(data: &[u8]) -> Result<Image, String> {
     })
 }
 
-fn inspect(path: &Path, check_load: bool) -> Result<(), String> {
+fn read_image(path: &Path) -> Result<Vec<u8>, String> {
     let mut data = Vec::new();
     File::open(path)
         .map_err(|error| error.to_string())?
@@ -146,6 +153,11 @@ fn inspect(path: &Path, check_load: bool) -> Result<(), String> {
     if data.len() as u64 > MAX_IMAGE_SIZE {
         return Err("input exceeds the 32 MiB inspection limit".into());
     }
+    Ok(data)
+}
+
+fn inspect(path: &Path, check_load: bool) -> Result<(), String> {
+    let data = read_image(path)?;
     let image = parse(&data)?;
     println!(
         "{} version {:#010x}, build {:#010x}",
@@ -191,8 +203,50 @@ fn inspect(path: &Path, check_load: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn export_boot_test(source: &Path, destination: &Path) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let data = read_image(source)?;
+    let parsed = parse(&data)?;
+    let image = vpu::boot_test_image(&data, &parsed)?;
+    let mut output = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(destination)
+        .map_err(|error| error.to_string())?;
+    if let Err(error) = output.write_all(&image).and_then(|()| output.sync_all()) {
+        drop(output);
+        let _ = std::fs::remove_file(destination);
+        return Err(error.to_string());
+    }
+    println!(
+        "Exported {} private VPU0 boot-test bytes. No hardware access.",
+        image.len()
+    );
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let mut paths = env::args_os().skip(1).collect::<Vec<_>>();
+    if paths
+        .first()
+        .is_some_and(|arg| arg == "--prepare-boot-test")
+    {
+        if paths.len() != 3 {
+            eprintln!(
+                "usage mt6885-apu-firmware --prepare-boot-test PRIVATE_CAM_VPU1.img NEW_PRIVATE.bin"
+            );
+            return ExitCode::FAILURE;
+        }
+        return match export_boot_test(Path::new(&paths[1]), Path::new(&paths[2])) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("VPU boot export failed — {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let check_load = paths.first().is_some_and(|arg| arg == "--check-load");
     if check_load {
         paths.remove(0);
