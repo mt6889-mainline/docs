@@ -19,6 +19,7 @@ const CAP_INFERENCE: u32 = 1 << 2;
 const CAP_HW_REVISION: u32 = 1 << 3;
 const CAP_DMA_TEST: u32 = 1 << 4;
 const CAP_SELFTEST: u32 = 1 << 5;
+const CAP_FIXED_MODEL: u32 = 1 << 6;
 
 #[repr(C)]
 #[derive(Default, Debug, Clone, Copy)]
@@ -125,6 +126,7 @@ fn report(info: &Info) -> Result<String, String> {
          Driver-exposed MDLA mask {:#x}\n\
          MDLA revision {}\n\
          Power test {}\n\
+         Fixed model I/O {}\n\
          General model execution {}\n",
         info.abi_version,
         info.mdla_version >> 8,
@@ -136,6 +138,11 @@ fn report(info: &Info) -> Result<String, String> {
         revision,
         if info.capabilities & CAP_POWER_TEST != 0 {
             "available on explicit request"
+        } else {
+            "unavailable"
+        },
+        if info.capabilities & CAP_FIXED_MODEL != 0 {
+            "two device-owned models, root-only"
         } else {
             "unavailable"
         },
@@ -433,6 +440,15 @@ mod tests {
         assert!(text.contains("General model execution unavailable"));
         assert!(text.contains("MDLA revision unverified"));
         assert!(text.contains("fuse availability unverified"));
+    }
+
+    #[test]
+    fn fixed_model_io_does_not_advertise_general_inference() {
+        let mut info = sample();
+        info.capabilities |= CAP_FIXED_MODEL;
+        let text = report(&info).unwrap();
+        assert!(text.contains("Fixed model I/O two device-owned models, root-only"));
+        assert!(text.contains("General model execution unavailable"));
     }
 
     #[test]

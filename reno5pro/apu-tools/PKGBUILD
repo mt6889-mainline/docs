@@ -1,6 +1,6 @@
 # Native Linux diagnostics for the MT6885/MT6889 APU bring-up.
 pkgname=mt6885-apu-tools
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
 pkgdesc='Native Linux MT6885 APU firmware and execution diagnostics'
 arch=(aarch64 x86_64)
@@ -8,19 +8,20 @@ license=(GPL-2.0-only)
 depends=(glibc gcc-libs)
 makedepends=(rust binutils)
 options=(!debug !strip)
-source=(firmware.rs info.rs vector.rs model.rs load.rs README.md SPEC.md mt6885-apu.h)
+source=(firmware.rs info.rs vector.rs model.rs load.rs run.rs README.md SPEC.md mt6885-apu.h)
 sha256sums=('50ae24e72bfa3a6b4d54be1495e90551c26460ccbdc0612c47d9a8af42616337'
-            'a3b2ba1088b3ac53993e79b430b71a93ff0b13a6bccdd25d7ea49d451bcb33a5'
+            '1d9fe0f9fa63322ac70168b1833b578d679f64cd544f6624c8b45a7163bf1529'
             '2af74deb53856341909975f4ca5fb081ace922c192bd9d557f00b7c11e5d2d10'
             '7ce36dfd1f05226f9cbf1f397d5814e4f26f9a2101b683b42a0e2118c69b13de'
             '62638ea12dd442f9cadbff52af6a701885f06283e373fccb820e26bb629d9750'
-            '45fb8e5a31edef1ff803e8577c7527f6e4a7b2295c1caf3a6c8e8da454ad40d8'
-            'f66a2ad047894105cc119e9dbff8968a3a94c91ef270e7b56b05b47ac887528c'
-            '4cd6a7b8787020543fda21209181322501cd50f496c03dfde14bb0a7c025ea8e')
+            'ca53bc6d3815f331dc852787c620f70762bd1118d75178cfd353a46656cea062'
+            '47fe6db7f04c46f1209190c29dde91737cc03122a9e8673ccb0376bbf16ed002'
+            '9167024ba57ebfbc199d067fd9c7f9fda1e894c3dd600f5c297c1bda3282d2ac'
+            '1240a1d628bb2b7756648cdc79a2e313a090cfad00f061f9f6e517ee27be1f0b')
 
 build() {
   if [[ -n ${APU_BIN_DIR:-} ]]; then
-    for binary in mt6885-apu-firmware mt6885-apu-info mt6885-apu-vector mt6885-apu-model; do
+    for binary in mt6885-apu-firmware mt6885-apu-info mt6885-apu-vector mt6885-apu-model mt6885-apu-run; do
       readelf -h "$APU_BIN_DIR/$binary" | grep -q 'Machine:.*AArch64' || return 1
       readelf -l "$APU_BIN_DIR/$binary" | grep -q '/lib/ld-linux-aarch64.so.1' || return 1
       cp "$APU_BIN_DIR/$binary" "$binary" || return 1
@@ -31,6 +32,7 @@ build() {
   rustc --edition 2024 -D warnings -C opt-level=2 info.rs -o mt6885-apu-info
   rustc --edition 2024 -D warnings -C opt-level=2 vector.rs -o mt6885-apu-vector
   rustc --edition 2024 -D warnings -C opt-level=2 model.rs -o mt6885-apu-model
+  rustc --edition 2024 -D warnings -C opt-level=2 run.rs -o mt6885-apu-run
 }
 
 check() {
@@ -42,9 +44,12 @@ check() {
   ./vector-tests
   rustc --edition 2024 -D warnings --test model.rs -o model-tests
   ./model-tests
+  rustc --edition 2024 -D warnings --test run.rs -o run-tests
+  ./run-tests
 }
 
 package() {
+  install -Dm755 mt6885-apu-run "$pkgdir/usr/bin/mt6885-apu-run"
   install -Dm755 mt6885-apu-model "$pkgdir/usr/bin/mt6885-apu-model"
   install -Dm755 mt6885-apu-vector "$pkgdir/usr/bin/mt6885-apu-vector"
   install -Dm755 mt6885-apu-firmware "$pkgdir/usr/bin/mt6885-apu-firmware"

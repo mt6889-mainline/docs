@@ -5,7 +5,7 @@
 | Component | Status | Evidence |
 | --- | --- | --- |
 | Native Arch tools | Working for diagnostics | AArch64 glibc tools and pacman package |
-| Native device node | Working for diagnostics | Root-only `/dev/apusys`, versioned ABI |
+| Native device node | Working for diagnostics and fixed-model I/O | Root-only `/dev/apusys`, versioned ABI |
 | Specification report | Working | Source layout and hardware revision reported separately |
 | MDLA0 power and clocks | Working in test profile | Repeated power cycles, revision 0x00000100 |
 | Paired APU IOMMUs | Working in fixed tests | Both EMI paths initialized with shared translations |
@@ -65,7 +65,7 @@ the APU path disabled. No Snap or Android runtime is required.
 
 Host validation covers arm64 W=1 components, the full Image and DTB,
 strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
-54 tool unit tests. Device checks cover numerical comparisons, concurrent
+61 tool unit tests. Device checks cover numerical comparisons, concurrent
 transfers, mapping checks, runtime PM and native ABI error handling.
 
 The fixed-workload drivers bound completion waits and retain DMA backing
@@ -98,4 +98,13 @@ while the changed input changes over 233,000 output bytes. Five paired model
 cycles with concurrent EDMA also pass. Both engines and IOMMUs suspend after
 testing. Altered model files and unprivileged inherited debugfs descriptors
 are rejected. Numerical accuracy and camera acceleration remain unverified.
-The native Arch tools are version 0.6.0.
+The native Arch tools are version 0.7.0.
+
+
+Diagnostic 250 adds bounded native model I/O through `/dev/apusys`.
+`mt6885-apu-run` accepts raw tensor input and creates a raw output file for
+either verified image. Both orientations match the earlier hardware output
+digests. Thirty-one native ABI and error-handling checks pass, including
+concurrent callers, overlapping user buffers and recovery after an output
+copy fault. Private test models currently live in RAM and need supplying
+after reboot. General model execution and numerical accuracy remain open.

@@ -47,8 +47,8 @@ firmware loader as `mediatek/mt6885/mdla-depthwise.vec` and
 directory. Nothing is installed automatically. The kernel checks each
 vector's exact length and SHA-256 before powering the engine.
 
-The versioned native ioctl interface exposes metadata, revision, mapping
-and fixed-workload diagnostics. It accepts no arbitrary command buffers,
+The versioned native ioctl interface exposes metadata, revision, mapping,
+fixed-workload diagnostics and I/O for two fixed models. It accepts no arbitrary command buffers,
 user-managed DMA mappings or vendor Android APUSYS ioctls. The node starts
 with mode 0600. Active hardware tests also require `CAP_SYS_ADMIN`.
 
@@ -99,7 +99,8 @@ orientation. Inspection alone establishes format validity. The fixed-model hardw
 diagnostics below additionally test execution. Quantization and independent
 model-output validation remain unfinished.
 
-The parser, loader and diagnostic exporter have 29 unit tests, bringing the package total to 54. Proprietary
+The parser, loader and diagnostic exporter have 29 unit tests. Including
+model I/O and the other tools, the package has 61 unit tests. Proprietary
 model payloads remain outside the package and Git history.
 
 The inspector also audits candidate tag-2 references and command-record
@@ -187,3 +188,40 @@ These results establish complete fixed-model execution and repeatability.
 They do not establish numerical accuracy, quantization semantics, sustained
 performance or camera quality. The tests use synthetic input and capture
 no camera frames. General-inference capability remains clear.
+
+
+## Native model input and output
+
+`mt6885-apu-run` executes either of the two digest-checked model images
+through `/dev/apusys`. It requires root, the opt-in kernel and the matching
+private firmware files. It uses glibc and opens no Android runtime.
+
+```
+sudo mt6885-apu-run portrait INPUT.raw NEW_OUTPUT.raw
+sudo mt6885-apu-run landscape INPUT.raw NEW_OUTPUT.raw
+sudo mt6885-apu-run --packed portrait PADDED_INPUT.raw NEW_OUTPUT.raw
+```
+
+Default input is exactly 256×256×3 bytes. The tool appends a zero padding
+byte to each pixel. With `--packed`, supply all 262,144 input bytes directly.
+The tool performs no image decoding, resizing, colour conversion, scaling
+or quantization. Callers must prepare the tensor values themselves.
+
+Output is a new mode-0600 file containing 237,600 raw bytes in the model's
+output layout. Existing files are preserved. Portrait dimensions are
+1×90×120×22, and landscape dimensions are 1×120×90×22. These tensors need
+further interpretation and numerical validation before use in a camera
+pipeline.
+
+Diagnostic 250 passes both model orientations with zero and patterned
+inputs. Returned file digests match the separate kernel diagnostics.
+Three-channel and prepacked inputs produce identical results. A native C
+test passes 31 layout, malformed-request, permission, concurrency and error
+recovery checks, including an invalid output pointer after completion and
+overlapping user input/output buffers. Original numerical workloads, EDMA
+and runtime suspend still pass. Denial and Droidloom remain active.
+
+The package installs no proprietary models and changes no firmware search
+path. Current device testing keeps private files in RAM, so those files
+must be supplied again after reboot. Fixed-model capability identifies this
+bounded interface. General-inference capability remains clear.

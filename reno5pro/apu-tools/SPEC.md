@@ -107,6 +107,7 @@ is the authoritative layout.
 | `MT6885_APU_DMA_TEST` | 16 bytes | Coherent allocation and page-table checks |
 | `MT6885_APU_SELFTEST` | 32 bytes | Fixed depthwise execution and comparison |
 | `MT6885_APU_SELFTEST_MAXPOWER` | 32 bytes | Fixed convolution execution and comparison |
+| `MT6885_APU_RUN_FIXED_MODEL` | 64 bytes | Synchronous I/O for one of two verified model images |
 
 Hardware tests require `CAP_SYS_ADMIN` and are serialized. Unsupported
 requests return `ENOTTY`. Vendor Android APUSYS ioctls are unsupported.
@@ -259,3 +260,29 @@ The input descriptor has logical dimensions 1×256×256×3, element strides
 confirm how the three stride fields describe padded height, width and
 channels. Exact quantization semantics and an independent numerical
 reference remain required before using this model for camera processing.
+
+
+## Fixed-model I/O ABI
+
+`MT6885_APU_RUN_FIXED_MODEL` is `_IOWR(0xb7, 5, struct mt6885_apu_model_run)`.
+The 64-byte structure has model ID and flags at offsets 0 and 4, aligned
+64-bit input and output user pointers at 8 and 16, byte counts at 24 and 28,
+elapsed nanoseconds at 32, completed ID and interrupt count at 40 and 44,
+and four reserved words at 48. Flags, result fields and reserved words must
+initially be zero. IDs 1 and 2 select the portrait and landscape images.
+Exact input and output lengths are 262,144 and 237,600 bytes.
+
+The kernel copies input into private coherent memory before submission.
+It returns output only after validating the final command ID and completion.
+User input and output may overlap because the input is snapshotted first.
+No user command stream, command address, DMA mapping or caller-selected
+relocation table is accepted. The model image must match its fixed digest.
+`CAP_SYS_ADMIN` is checked for every request, including inherited file
+descriptors. Requests serialize with diagnostics and each other.
+
+Malformed requests return EINVAL, inaccessible user memory returns EFAULT,
+and callers without the capability receive EPERM. A completed DMA followed
+by an output-copy fault releases memory and suspends normally. Uncertain
+hardware completion retains DMA backing and power until reboot. The
+fixed-model capability is independent of general-inference capability.
+Only native AArch64 userspace has been exercised on the device.
