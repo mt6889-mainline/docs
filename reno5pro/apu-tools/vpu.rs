@@ -232,6 +232,10 @@ fn stage_core(
     if !executable_entry || initialized != metadata {
         return Err("VPU ELF load segments disagree with the partition metadata or entry".into());
     }
+    // The boot mailbox receiver copies source offsets literally. ELF startup
+    // clears BSS before ready, so replay only initialized local segments here.
+    // Zero-fill records belong to the separate preloaded-algorithm format.
+    local_segments.retain(|segment| !segment.data.is_empty());
     result.local_image = local_bundle(&local_segments)?;
     Ok(result)
 }
@@ -416,6 +420,17 @@ mod tests {
         data = fixture();
         put(&mut data, 512 + 52, 0);
         assert!(boot_test_image(&data, &parse(&data).unwrap()).is_err());
+    }
+
+    #[test]
+    fn boot_transfer_omits_bss_and_never_emits_zero_fill_sentinels() {
+        let core = check(&fixture()).unwrap().remove(0);
+        assert_eq!(word(&core.local_image, 0).unwrap(), 1);
+        assert_eq!(word(&core.local_image, 4).unwrap(), 16);
+        assert_eq!(word(&core.local_image, 8).unwrap(), 0x7ff40000);
+        assert_eq!(word(&core.local_image, 12).unwrap(), 2);
+        assert_eq!(&core.local_image[16..18], &[9, 10]);
+        assert!(core.regions[2].bytes.iter().all(|&byte| byte == 0));
     }
 
     #[test]
