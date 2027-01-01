@@ -4,59 +4,69 @@
 
 | Component | Status | Evidence |
 | --- | --- | --- |
-| Native Arch tools | Working for diagnostics | AArch64 package installed with pacman |
-| Native device node | Working for diagnostics | Root-only /dev/apusys, versioned queries |
-| Specification report | Working | Source-defined layout and cached hardware revision reported separately |
-| MDLA0 power and clocks | Working in the test profile | Diagnostic 225, 20 repeated power cycles, hardware revision 0x00000100 |
-| Runtime power-off | Working in those checks | MDLA0 and connection domains returned to off |
-| Device removal handling | Working in a focused test | An open descriptor returned ENODEV after unbind, then rebind succeeded |
-| DMA and APU IOMMU | Pending | Vendor data path identified, native integration incomplete |
-| Interrupt completion | Pending | Register definitions inspected, native execution untested |
-| MDLA model execution | Not working yet | No job submission path exposed |
-| VPU firmware startup | Not working yet | Partition metadata and algorithm inventory inspected only |
-| Camera acceleration | Not implemented | Requires validated execution and a processing pipeline |
+| Native Arch tools | Working for diagnostics | AArch64 glibc tools and pacman package |
+| Native device node | Working for diagnostics | Root-only `/dev/apusys`, versioned ABI |
+| Specification report | Working | Source layout and hardware revision reported separately |
+| MDLA0 power and clocks | Working in test profile | Repeated power cycles, revision 0x00000100 |
+| Paired APU IOMMUs | Working in fixed tests | Both EMI paths initialized with shared translations |
+| EDMA0 | Working in fixed tests | Exact 65,536-byte device-driven copy |
+| MDLA0 depthwise workload | Working in fixed tests | All 31,744 output bytes match |
+| MDLA0 convolution workload | Working in fixed tests | All 2,097,152 output bytes match |
+| Runtime power-off | Working in tested cycles | Both engines and both IOMMUs return to suspend |
+| General model execution | Not implemented | Compiler/runtime and model-submission interface remain |
+| MDLA1 | Untested | Disabled in the test profile |
+| VPU cores | Not working yet | Firmware metadata inspected, startup path unfinished |
+| Camera acceleration | Not implemented | Requires an inference or processing pipeline |
+| Performance and efficiency | Unverified | Bring-up clocks, no sustained benchmark yet |
 
-These are focused bring-up results. They do not establish inference,
-performance, sustained stability, power efficiency or VPU functionality.
-MDLA1 and all three VPU cores remain disabled in the test profile.
+## Recent progress
 
-## Files
+Diagnostic 245 resolved the numerical corruption. The APU uses south and
+north IOMMUs for interleaved memory traffic. Leaving one uninitialized
+caused untouched output blocks despite successful completion interrupts.
+An independent EDMA copy reproduced the fault and confirmed the correction.
 
-- Kernel work is in linux-7.4 on mainline/mt6889.
-- The separate kernel configuration is arch/arm64/configs/reno5pro-apu.config.
-- The opt-in device tree is mediatek/mt6885-oppo-reno5pro-apu.dtb.
-- Native packaging and source are in reno5pro/apu-tools in this repository.
-- The source-derived reference and ioctl description are in reno5pro/apu-tools/SPEC.md.
-- Private firmware, stock binaries, decompilation, logs and build caches remain
-  in .work/npu. No proprietary binaries are committed or packaged.
+Cleaned diagnostic 246 passed both MDLA workloads and EDMA, followed by 20
+sequential cycles of all three tests and five simultaneous MDLA/EDMA cycles.
+Every compared byte matched. Both engines and both IOMMUs returned to
+runtime suspend. Power and mapping diagnostics also passed afterward. Final diagnostic 247
+passed another five mixed cycles using the installed
+`mt6885-apu-tools 0.3.1-1` package. Its AVB signature and payload hash
+verified before the boot-only flash.
 
-## Tested image
+These results establish fixed-workload execution. They do not establish
+general model execution, sustained stability, throughput or camera support.
+No personal camera frames or application data were used in these checks.
 
-Diagnostic 225 preserves diagnostic 223's ramdisk, LK DT table and embedded
-userspace image. The flash touched only boot through LK fastboot. AVB signature
-and payload verification passed. Installed tools are mt6885-apu-tools 0.2.0-1.
+## Layout and use
 
-Diagnostic 224 exposed a missing engine-clock handoff during RPC power-off.
-The initial clock-provider probe could request shutdown before a consumer
-enabled the functional clocks. The vendor implementation preserves those
-clocks through shutdown. The corrected power driver explicitly ungates the
-selected engine for the RPC handshake, and diagnostic 225 passed the repeated
-checks without the timeout.
+- Kernel source is in `linux-7.4`, branch `mainline/mt6889`.
+- Opt-in configuration is `arch/arm64/configs/reno5pro-apu.config`.
+- Opt-in device tree is `mediatek/mt6885-oppo-reno5pro-apu.dtb`.
+- Native source, ABI, packaging and reference are in `reno5pro/apu-tools`.
+- Private inputs, logs and build caches remain under `.work/npu` in the
+  project workspace. Proprietary files are excluded from commits and packages.
 
-Commands are sudo mt6885-apu spec and sudo mt6885-apu power-test. The former
-reads metadata without powering up the engine. The latter performs a runtime
-resume, revision read and runtime suspend. Neither runs an inference workload.
+`mt6885-apu spec` queries metadata. Active diagnostics are `power-test`,
+`dma-test`, `selftest`, `selftest-maxpower` and `edma-copy-test`, requiring
+root and the APU test profile. Fixed-workload tests also require privately
+extracted firmware vectors. See `apu-tools/README.md` for details.
 
-## Validation record
+Boot updates use LK fastboot and touch only the boot partition. Existing
+Denial userspace and user data remain intact. Ordinary release kernels keep
+the APU path disabled. No Snap or Android runtime is required.
 
-Host checks include the arm64 W=1 component build, full kernel and DTB build,
-strict checkpatch, binding schema validation, matching C/Rust ioctl layout
-assertions and 15 tool unit tests. Phone checks include repeated revision reads,
-100 concurrent metadata requests, unsupported command rejection, invalid pointer
-handling, vendor ioctl rejection and an open-descriptor unbind/rebind check.
-No camera images or model inputs from personal apps were accessed.
+## Validation and limits
 
-The next stages are native data-IOMMU integration, bounded DMA tests,
-interrupt-driven command execution with a known depthwise-convolution vector,
-and result comparison. General model compilation and camera integration follow
-that hardware validation.
+Host validation covers arm64 W=1 components, the full Image and DTB,
+strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
+23 tool unit tests. Device checks cover numerical comparisons, concurrent
+transfers, mapping checks, runtime PM and native ABI error handling.
+
+The fixed-workload drivers bound completion waits and retain DMA backing
+and power if completion becomes uncertain. Recovery currently requires a
+reboot in that case. Manual bind and unbind controls are suppressed.
+
+Next work is a native model/runtime interface and independently validated
+command generation. VPU startup and higher clock operation remain separate
+bring-up tasks. The implementation reference is `apu-tools/SPEC.md`.
