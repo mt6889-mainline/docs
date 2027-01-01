@@ -204,3 +204,24 @@ at simulated bases 0x300000000 and 0x310000000. Unit tests also cover signed
 addend underflow, allocation limits, missing constants, invalid I/O bindings,
 unknown relocation widths and command-control patch attempts. The load
 check neither invokes the proprietary runtime nor accesses hardware.
+
+
+## Multi-command completion
+
+The fixed chain test places 73 depthwise commands in one allocation and
+assigns each a page-separated output. Software-command IDs are 1–73. Only
+the last command enables the completion interrupt. The command count goes
+to CDMA2, while the submission sequence number goes to CDMA3 and is checked
+through CDMA4. FIN3 is checked against the final software-command ID. These
+values must remain distinct for streams containing multiple commands.
+
+The root-only debugfs file
+`/sys/kernel/debug/19036000.accelerator/chain_test` returns 2317312 only
+when all output bytes match, the final ID is 73 and there is one completion
+interrupt. It uses the existing allowlisted depthwise vector and a fixed
+command count. No additional ioctl or arbitrary command interface is added.
+Diagnostic 248 passed the chain, then ten concurrent chain/EDMA cycles,
+followed by the existing power, mapping and numerical checks. An inherited
+descriptor with privileges dropped returns EPERM. Both engines and IOMMUs
+return to runtime suspend. This establishes tested multi-command submission,
+with complete-model numerical validation still pending.

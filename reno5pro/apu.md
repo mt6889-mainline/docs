@@ -12,6 +12,8 @@
 | EDMA0 | Working in fixed tests | Exact 65,536-byte device-driven copy |
 | MDLA0 depthwise workload | Working in fixed tests | All 31,744 output bytes match |
 | MDLA0 convolution workload | Working in fixed tests | All 2,097,152 output bytes match |
+| 73-command MDLA chain | Working in fixed tests | All 2,317,312 bytes match, ten concurrent EDMA cycles pass |
+| Native model preparation | Working offline for two models | Complete buffer images match an independent reference |
 | Runtime power-off | Working in tested cycles | Both engines and both IOMMUs return to suspend |
 | Compiled-model inspection | Working for one format | Two device-owned camera models parse completely |
 | General model execution | Not implemented | Compiler/runtime and model-submission interface remain |
@@ -49,7 +51,8 @@ No personal camera frames or application data were used in these checks.
   project workspace. Proprietary files are excluded from commits and packages.
 
 `mt6885-apu spec` queries metadata. Active diagnostics are `power-test`,
-`dma-test`, `selftest`, `selftest-maxpower` and `edma-copy-test`, requiring
+`dma-test`, `selftest`, `selftest-maxpower`, `chain-test` and
+`edma-copy-test`, requiring
 root and the APU test profile. Fixed-workload tests also require privately
 extracted firmware vectors. See `apu-tools/README.md` for details.
 
@@ -61,7 +64,7 @@ the APU path disabled. No Snap or Android runtime is required.
 
 Host validation covers arm64 W=1 components, the full Image and DTB,
 strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
-50 tool unit tests. Device checks cover numerical comparisons, concurrent
+51 tool unit tests. Device checks cover numerical comparisons, concurrent
 transfers, mapping checks, runtime PM and native ABI error handling.
 
 The fixed-workload drivers bound completion waits and retain DMA backing
@@ -78,3 +81,10 @@ payload and complete buffer, tensor and relocation inventories. Version
 0.5.0 of the tools also prepares complete model buffers and address relocations
 offline. Both staged models match an independent reference at two simulated
 allocation bases. The kernel model-execution backend remains unfinished.
+
+
+Diagnostic 248 adds a fixed 73-command chain and verifies each separate
+output against the known reference. It passes ten simultaneous chain/EDMA
+cycles and all original diagnostics. All 51 tool unit tests pass natively
+on the phone. The native Arch package is `mt6885-apu-tools 0.5.1-1`.
+Full camera-model execution, model compilation and VPU startup remain open.

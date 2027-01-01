@@ -17,6 +17,7 @@ execution and camera acceleration remain unfinished.
 | `sudo mt6885-apu dma-test` | Check a 64 KiB allocation against page-table translations |
 | `sudo mt6885-apu selftest` | Execute the fixed depthwise workload and compare its output |
 | `sudo mt6885-apu selftest-maxpower` | Execute the larger fixed convolution workload once and compare its output |
+| `sudo mt6885-apu chain-test` | Submit 73 fixed depthwise commands and compare every separate output |
 | `sudo mt6885-apu edma-copy-test` | Copy and verify 64 KiB through EDMA |
 | `mt6885-apu-firmware FILE.img ...` | Inspect metadata and algorithm names in device-owned VPU partition dumps |
 | `mt6885-apu-vector LIBMDLA_UT.so OUTPUT.vec` | Extract the private depthwise reference vector |
@@ -94,7 +95,7 @@ relocations. Both have a 256×256×3 input. Their output shapes differ with
 orientation. This is format validation only. Native model execution still
 needs relocation, memory-layout and quantization validation.
 
-The parser and offline loader have 27 unit tests, bringing the package total to 50. Proprietary
+The parser and offline loader have 27 unit tests, bringing the package total to 51. Proprietary
 model payloads remain outside the package and Git history.
 
 The inspector also audits candidate tag-2 references and command-record
@@ -132,3 +133,21 @@ allocates no DMA mappings and submits no commands. Address preparation does
 not establish tensor packing, numerical correctness, command memory-access
 bounds or hardware execution. A kernel submission backend and independent
 model-output validation are still required.
+
+
+## Multi-command validation
+
+Diagnostic 248 passes a 73-command depthwise chain using separate output
+regions. All 2,317,312 compared bytes match and only the final command
+raises a completion interrupt. The submission sequence number remains 1,
+while the final software-command identifier is 73. Ten simultaneous
+chain/EDMA cycles also pass. Existing power, mapping and single-command
+diagnostics still pass, and both engines and IOMMUs suspend afterward.
+All 51 unit tests also pass as native AArch64 executables on the phone.
+
+The chain diagnostic uses the same digest-checked private depthwise vector.
+It accepts no command count or command payload from userspace. Its debugfs
+entry requires `CAP_SYS_ADMIN` at read time, including inherited file
+descriptors. This verifies long command submission with a known result.
+A complete camera model has different operations and dependencies, so its
+numerical output still needs separate validation.

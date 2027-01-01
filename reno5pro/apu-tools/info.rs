@@ -160,6 +160,13 @@ fn verify_selftest(test: &SelfTest, expected_bytes: u32) -> Result<(), String> {
     Ok(())
 }
 
+fn verify_diagnostic_bytes(text: &str, expected: u64) -> Result<(), String> {
+    if text.trim() != expected.to_string() {
+        return Err("hardware diagnostic byte count does not match".into());
+    }
+    Ok(())
+}
+
 fn inspect(command: &str) -> Result<(), String> {
     let file =
         File::open("/dev/apusys").map_err(|error| format!("cannot open /dev/apusys: {error}"))?;
@@ -221,10 +228,17 @@ fn inspect(command: &str) -> Result<(), String> {
     if command == "edma-copy-test" {
         let copied = fs::read_to_string("/sys/kernel/debug/19027000.dma-controller/copy_test")
             .map_err(|error| error.to_string())?;
-        if copied.trim() != "65536" {
-            return Err("EDMA copy verification failed".into());
-        }
+        verify_diagnostic_bytes(&copied, 65536)?;
         println!("APU EDMA copied and verified 65536 bytes");
+    }
+    if command == "chain-test" {
+        if info.capabilities & CAP_SELFTEST == 0 {
+            return Err("driver does not support fixed MDLA diagnostics".into());
+        }
+        let compared = fs::read_to_string("/sys/kernel/debug/19036000.accelerator/chain_test")
+            .map_err(|error| error.to_string())?;
+        verify_diagnostic_bytes(&compared, 73 * 31744)?;
+        println!("MDLA chain completed 73 commands and verified 2317312 bytes");
     }
 
     let info: Info = query(&file, GET_INFO).map_err(|error| error.to_string())?;
@@ -244,6 +258,7 @@ fn main() -> ExitCode {
                 "selftest",
                 "selftest-maxpower",
                 "edma-copy-test",
+                "chain-test",
             ]
             .contains(&argument.as_str()) =>
         {
@@ -252,7 +267,7 @@ fn main() -> ExitCode {
         [argument] if argument == "--power-test" => "power-test",
         _ => {
             eprintln!(
-                "usage: mt6885-apu [spec | power-test | dma-test | selftest | selftest-maxpower | edma-copy-test]"
+                "usage mt6885-apu [spec | power-test | dma-test | selftest | selftest-maxpower | edma-copy-test | chain-test]"
             );
             return ExitCode::FAILURE;
         }
@@ -269,6 +284,22 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_counts_require_the_complete_expected_result() {
+        assert!(verify_diagnostic_bytes("2317312\n", 73 * 31744).is_ok());
+        for text in [
+            "",
+            "0",
+            "31744",
+            "2317313",
+            "-2317312",
+            "+2317312",
+            "2317312 errors",
+        ] {
+            assert!(verify_diagnostic_bytes(text, 73 * 31744).is_err());
+        }
+    }
 
     fn sample() -> Info {
         Info {
