@@ -320,3 +320,17 @@ The root-only `fault_work` debugfs file makes the retained 72 KiB firmware
 work area available after a failed test. Healthy tests return ENODATA there.
 It was used to identify the bootstrap source-address exception. This is a
 bring-up diagnostic with no stable userspace ABI.
+
+## Phonewave diagnostic kernel requirement
+
+APU diagnostics must retain the Phonewave configuration, including
+`CONFIG_RUST=y` and `CONFIG_ANDROID_BINDER_IPC_RUST=y`.
+The built-in Binder driver provides binderfs even with an empty legacy-device
+list. A running `droidloomd.service` alone does not establish that Android booted.
+After a diagnostic reboot, check `droidloomctl status` and wait for
+Android boot completion with `droidloomctl wait`.
+
+The board image packer checks the embedded configuration in the actual Image
+when packaging a Phonewave tail. It rejects images lacking Binder before
+writing an output file. Run its regression tests with
+`python3 -m unittest discover -s docs-mt6889/reno5pro -p test_boot_checks.py`.

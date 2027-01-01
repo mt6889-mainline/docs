@@ -8,6 +8,8 @@ import os
 import hashlib
 import struct
 
+from boot_checks import require_droidloom_binder
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', type=Path)
 parser.add_argument('ramdisk', type=Path)
@@ -26,6 +28,11 @@ dtb = stock[start:start+ds]
 assert dtb == (ROOT / 'AIK/AIK-Linux/split_img/boot.img-dtb').read_bytes()
 build = Path(os.environ.get('RENO_BUILD', ROOT / '.work/kernel')) / 'arch/arm64'
 image = bytearray((build / 'boot/Image').read_bytes())
+if args.tail:
+    try:
+        require_droidloom_binder(image)
+    except ValueError as error:
+        parser.error(str(error))
 board = (build / 'kernel/reno5pro-board.dtb').read_bytes()
 assert image.count(board) == 1 and image[56:60] == b'ARMd'
 assert ka + struct.unpack_from('<Q',image,16)[0] < ra
