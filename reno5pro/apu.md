@@ -20,7 +20,8 @@
 | General model execution | Not implemented | Compiler/runtime and model-submission interface remain |
 | MDLA1 | Untested | Disabled in the test profile |
 | VPU0 firmware boot | Working in fixed tests | Ready interrupt and power-down pass, including ten concurrent MDLA/EDMA cycles |
-| VPU algorithms | Not implemented | Boot succeeds, algorithm loading and execution remain |
+| VPU mailbox and fixed loader | Working in fixed tests | Version exchange and entry-code comparison pass |
+| VPU image processing | Not implemented | D2D request and output validation remain |
 | VPU1 and VPU2 | Untested | Images prepare offline, cores disabled |
 | Camera acceleration | Not implemented | Requires an inference or processing pipeline |
 | Performance and efficiency | Unverified | Bring-up clocks, no sustained benchmark yet |
@@ -67,7 +68,7 @@ the APU path disabled. No Snap or Android runtime is required.
 
 Host validation covers arm64 W=1 components, the full Image and DTB,
 strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
-74 tool unit tests. Device checks cover numerical comparisons, concurrent
+79 tool unit tests. Device checks cover numerical comparisons, concurrent
 transfers, mapping checks, runtime PM and native ABI error handling.
 
 The fixed-workload drivers bound completion waits and retain DMA backing
@@ -100,7 +101,7 @@ while the changed input changes over 233,000 output bytes. Five paired model
 cycles with concurrent EDMA also pass. Both engines and IOMMUs suspend after
 testing. Altered model files and unprivileged inherited debugfs descriptors
 are rejected. Numerical accuracy and camera acceleration remain unverified.
-The native Arch tools are version 0.10.0.
+The native Arch tools are version 0.11.0.
 
 
 Diagnostic 250 adds bounded native model I/O through `/dev/apusys`.
@@ -137,3 +138,18 @@ export command. Private firmware stays in RAM and is excluded from packages
 and Git. VPU0 boot is working for diagnostics. VPU algorithms, general model
 compilation, complete-model numerical accuracy and camera acceleration remain
 unfinished.
+
+
+## Current mailbox and loader validation
+
+Diagnostic 255 fixes the bootstrap local-transfer format. The firmware
+receiver requires initialized sources and faults on a zero-fill marker.
+Corrected boot bundles contain two records and still match an independent
+metadata-based reference. All twelve complete ELF bank images retain their
+verified BSS initialization.
+
+VPU0 now exchanges mailbox commands and loads one fixed device-owned
+image-processing ELF. The driver compares its complete 79-byte entry
+function at the expected address. Ten concurrent loader, MDLA and EDMA
+cycles pass, with all engines and IOMMUs suspended afterward. The tools
+package is 0.11.0. VPU image processing and general inference remain open.

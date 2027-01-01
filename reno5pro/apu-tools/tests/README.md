@@ -13,7 +13,8 @@ Cross builds require an AArch64 glibc sysroot and matching linker.
   It requires the portrait-model diagnostic image and performs 31 checks.
 - `vpu-access.c` opens the VPU0 boot diagnostic as root, then confirms that
   an inherited descriptor returns EPERM after dropping UID, GID and groups.
-  It submits no VPU command when the privilege check works correctly.
+  Pass `mailbox_test`, `loader_test` or `fault_work` to check an additional
+  diagnostic file. It submits no VPU command when the privilege check works correctly.
 
 Keep a recovery path available during driver bring-up. A hardware timeout
 retains DMA backing until reboot by design. These tests install no firmware

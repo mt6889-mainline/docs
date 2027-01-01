@@ -239,6 +239,48 @@ fn verify_vpu_boot(text: &str) -> Result<u64, String> {
     Ok(elapsed)
 }
 
+fn verify_vpu_mailbox(text: &str, loader: bool) -> Result<(u32, u64, u64), String> {
+    let fields: Vec<_> = text.split_whitespace().collect();
+    let expected = if loader {
+        "state=0x240100"
+    } else {
+        "state=0x220100"
+    };
+    if fields.len() != 8
+        || fields[1] != expected
+        || !matches!(fields[2], "status=0x1" | "status=0x2")
+        || fields[3] != "interrupts=1"
+        || fields[7]
+            != if loader {
+                "compared_bytes=79"
+            } else {
+                "compared_bytes=0"
+            }
+    {
+        return Err("invalid VPU0 command state or code comparison".into());
+    }
+    let version = fields[0]
+        .strip_prefix("version=0x")
+        .and_then(|value| u32::from_str_radix(value, 16).ok())
+        .filter(|&value| value >= 0x18070300 && value != u32::MAX)
+        .ok_or("incompatible VPU firmware protocol version")?;
+    let duration = |field: &str, prefix: &str, allow_zero: bool| -> Result<u64, String> {
+        field
+            .strip_prefix(prefix)
+            .filter(|value| !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|&value| (allow_zero || value > 0) && value <= 2_000_000_000)
+            .ok_or_else(|| "invalid VPU0 command duration".into())
+    };
+    let mailbox_ns = duration(fields[4], "mailbox_ns=", false)?;
+    let loader_ns = duration(fields[5], "loader_ns=", !loader)?;
+    if !loader && loader_ns != 0 {
+        return Err("unexpected VPU0 loader duration".into());
+    }
+    duration(fields[6], "boot_ns=", false)?;
+    Ok((version, mailbox_ns, loader_ns))
+}
+
 fn inspect(command: &str) -> Result<(), String> {
     let file =
         File::open("/dev/apusys").map_err(|error| format!("cannot open /dev/apusys: {error}"))?;
@@ -357,6 +399,41 @@ fn inspect(command: &str) -> Result<(), String> {
         );
         println!("Firmware boot checked. VPU algorithm execution remains unavailable.");
     }
+    if matches!(command, "vpu-mailbox-test" | "vpu-loader-test") {
+        let loader = command == "vpu-loader-test";
+        let name = if loader {
+            "loader_test"
+        } else {
+            "mailbox_test"
+        };
+        let mut text = String::new();
+        File::open(format!("/sys/kernel/debug/1d100000.dsp/{name}"))
+            .map_err(|error| error.to_string())?
+            .take(513)
+            .read_to_string(&mut text)
+            .map_err(|error| error.to_string())?;
+        if text.len() > 512 {
+            return Err("oversized VPU0 command report".into());
+        }
+        let (version, mailbox_ns, loader_ns) = verify_vpu_mailbox(&text, loader)?;
+        let state =
+            fs::read_to_string("/sys/bus/platform/devices/1d100000.dsp/power/runtime_status")
+                .map_err(|error| error.to_string())?;
+        if state.trim() != "suspended" {
+            return Err("VPU0 did not return to runtime suspend".into());
+        }
+        println!(
+            "VPU0 protocol {version:#x}, mailbox {:.3} ms, runtime suspended",
+            mailbox_ns as f64 / 1_000_000.0
+        );
+        if loader {
+            println!(
+                "Fixed algorithm loaded in {:.3} ms, 79 entry-code bytes verified",
+                loader_ns as f64 / 1_000_000.0
+            );
+        }
+        println!("No image or inference request submitted to the algorithm.");
+    }
     let info: Info = query(&file, GET_INFO).map_err(|error| error.to_string())?;
     print!("{}", report(&info)?);
     Ok(())
@@ -378,6 +455,8 @@ fn main() -> ExitCode {
                 "model-test",
                 "model-landscape-test",
                 "vpu-boot-test",
+                "vpu-mailbox-test",
+                "vpu-loader-test",
             ]
             .contains(&argument.as_str()) =>
         {
@@ -386,7 +465,7 @@ fn main() -> ExitCode {
         [argument] if argument == "--power-test" => "power-test",
         _ => {
             eprintln!(
-                "usage mt6885-apu [spec | power-test | dma-test | selftest | selftest-maxpower | edma-copy-test | chain-test | model-test | model-landscape-test | vpu-boot-test]"
+                "usage mt6885-apu [spec | power-test | dma-test | selftest | selftest-maxpower | edma-copy-test | chain-test | model-test | model-landscape-test | vpu-boot-test | vpu-mailbox-test | vpu-loader-test]"
             );
             return ExitCode::FAILURE;
         }
@@ -468,6 +547,39 @@ mod tests {
         ] {
             assert!(verify_vpu_boot(&invalid).is_err(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn vpu_mailbox_and_loader_reports_require_complete_matching_results() {
+        let mailbox = "version=0x18070300 state=0x220100 status=0x1 interrupts=1 mailbox_ns=1000 loader_ns=0 boot_ns=7599923 compared_bytes=0\n";
+        let loader = mailbox
+            .replace("state=0x220100", "state=0x240100")
+            .replace("loader_ns=0", "loader_ns=1000")
+            .replace("compared_bytes=0", "compared_bytes=79");
+        assert_eq!(
+            verify_vpu_mailbox(mailbox, false).unwrap(),
+            (0x18070300, 1000, 0)
+        );
+        assert!(verify_vpu_mailbox(&loader, true).is_ok());
+        assert!(verify_vpu_mailbox(&loader.replace("status=0x1", "status=0x2"), true).is_ok());
+        assert!(verify_vpu_mailbox(mailbox, true).is_err());
+        assert!(verify_vpu_mailbox(&loader, false).is_err());
+        for invalid in [
+            String::new(),
+            loader.replace("0x18070300", "0x180702ff"),
+            loader.replace("0x18070300", "0xffffffff"),
+            loader.replace("0x240100", "0x10100"),
+            loader.replace("status=0x1", "status=0x4"),
+            loader.replace("interrupts=1", "interrupts=2"),
+            loader.replace("mailbox_ns=1000", "mailbox_ns=0"),
+            loader.replace("loader_ns=1000", "loader_ns=0"),
+            loader.replace("boot_ns=7599923", "boot_ns=2000000001"),
+            loader.replace("compared_bytes=79", "compared_bytes=78"),
+            format!("{loader}extra"),
+        ] {
+            assert!(verify_vpu_mailbox(&invalid, true).is_err(), "{invalid}");
+        }
+        assert!(verify_vpu_mailbox(&mailbox.replace("loader_ns=0", "loader_ns=1"), false).is_err());
     }
 
     fn sample() -> Info {

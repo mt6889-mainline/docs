@@ -5,10 +5,17 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
-int main(void) {
-  int fd = open("/sys/kernel/debug/1d100000.dsp/boot_test", O_RDONLY);
+int main(int argc, char **argv) {
+  const char *name = argc == 1 ? "boot_test" : argv[1];
+  char path[128];
+  if (argc > 2 || (strcmp(name, "boot_test") && strcmp(name, "mailbox_test") &&
+                   strcmp(name, "loader_test") && strcmp(name, "fault_work")))
+    return 1;
+  snprintf(path, sizeof(path), "/sys/kernel/debug/1d100000.dsp/%s", name);
+  int fd = open(path, O_RDONLY);
   if (fd < 0) {
     perror("open");
     return 1;

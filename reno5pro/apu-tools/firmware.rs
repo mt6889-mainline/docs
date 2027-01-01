@@ -203,12 +203,16 @@ fn inspect(path: &Path, check_load: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn export_boot_test(source: &Path, destination: &Path) -> Result<(), String> {
+fn export_test(source: &Path, destination: &Path, loader: bool) -> Result<(), String> {
     use std::os::unix::fs::OpenOptionsExt;
 
     let data = read_image(source)?;
     let parsed = parse(&data)?;
-    let image = vpu::boot_test_image(&data, &parsed)?;
+    let image = if loader {
+        vpu::loader_test_image(&data, &parsed)?
+    } else {
+        vpu::boot_test_image(&data, &parsed)?
+    };
     let mut output = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -221,7 +225,7 @@ fn export_boot_test(source: &Path, destination: &Path) -> Result<(), String> {
         return Err(error.to_string());
     }
     println!(
-        "Exported {} private VPU0 boot-test bytes. No hardware access.",
+        "Exported {} private VPU0 diagnostic bytes. No hardware access.",
         image.len()
     );
     Ok(())
@@ -231,18 +235,19 @@ fn main() -> ExitCode {
     let mut paths = env::args_os().skip(1).collect::<Vec<_>>();
     if paths
         .first()
-        .is_some_and(|arg| arg == "--prepare-boot-test")
+        .is_some_and(|arg| arg == "--prepare-boot-test" || arg == "--prepare-loader-test")
     {
+        let loader = paths[0] == "--prepare-loader-test";
         if paths.len() != 3 {
             eprintln!(
-                "usage mt6885-apu-firmware --prepare-boot-test PRIVATE_CAM_VPU1.img NEW_PRIVATE.bin"
+                "usage mt6885-apu-firmware --prepare-boot-test|--prepare-loader-test PRIVATE_PARTITION.img NEW_PRIVATE_FILE"
             );
             return ExitCode::FAILURE;
         }
-        return match export_boot_test(Path::new(&paths[1]), Path::new(&paths[2])) {
+        return match export_test(Path::new(&paths[1]), Path::new(&paths[2]), loader) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("VPU boot export failed — {error}");
+                eprintln!("VPU diagnostic export failed — {error}");
                 ExitCode::FAILURE
             }
         };

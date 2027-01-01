@@ -318,6 +318,92 @@ pub(super) fn boot_test_image(data: &[u8], parsed: &Image) -> Result<Vec<u8>> {
     Ok(image)
 }
 
+// Extract one fixed algorithm for the bounded firmware-loader diagnostic.
+pub(super) fn loader_test_image(data: &[u8], parsed: &Image) -> Result<Vec<u8>> {
+    if parsed.name != "cam_vpu2" {
+        return Err("VPU loader export requires the cam_vpu2 partition".into());
+    }
+    let payload = &data[MTK_HEADER_SIZE..];
+    let table = word(payload, 80)? as usize;
+    let mut selected = None;
+    for index in 0..parsed.algorithm_names.len() {
+        let entry = table + index * 44;
+        if word(payload, entry)? & 0xf != 1
+            || parsed.algorithm_names[index] != "vpu_flo_d2d_kupckuv"
+        {
+            continue;
+        }
+        if selected.is_some() {
+            return Err("ambiguous VPU0 unpack algorithm".into());
+        }
+        let offset = word(payload, entry + 4)? as usize;
+        let bytes = word(payload, entry + 8)? as usize;
+        if bytes == 0 || bytes > 0x40000 {
+            return Err("VPU loader image exceeds the diagnostic limit".into());
+        }
+        let range = bounded_range(offset, bytes, parsed.image_size)?;
+        selected = Some(&payload[parsed.header_size + range.start..parsed.header_size + range.end]);
+    }
+    let elf = selected.ok_or("missing VPU0 unpack algorithm")?;
+    if elf.get(..7) != Some(b"\x7fELF\x01\x01\x01".as_slice())
+        || half(elf, 16)? != 2
+        || half(elf, 18)? != 94
+        || word(elf, 20)? != 1
+        || half(elf, 40)? != 52
+        || half(elf, 42)? != 32
+    {
+        return Err("unsupported VPU loader ELF header".into());
+    }
+    let entry = word(elf, 24)?;
+    let count = half(elf, 44)? as usize;
+    let table = word(elf, 28)? as usize;
+    if count == 0 || count > 64 || table < 52 {
+        return Err("invalid VPU loader program table".into());
+    }
+    bounded_range(table, count * 32, elf.len())?;
+    let mut ranges = Vec::new();
+    let mut entry_found = false;
+    for index in 0..count {
+        let header = table + index * 32;
+        if word(elf, header)? != 1 {
+            continue;
+        }
+        let source = word(elf, header + 4)? as usize;
+        let address = word(elf, header + 8)?;
+        let physical = word(elf, header + 12)?;
+        let file = word(elf, header + 16)?;
+        let memory = word(elf, header + 20)?;
+        if file > memory || address != physical {
+            return Err("invalid VPU loader segment extent".into());
+        }
+        bounded_range(source, file as usize, elf.len())?;
+        if memory == 0 {
+            continue;
+        }
+        let end = address
+            .checked_add(memory)
+            .ok_or("VPU loader address overflow")?;
+        if !((address >= 0x7de00000 && end <= 0x7de10000)
+            || (address >= 0x7ff00000 && end <= 0x7ff40000)
+            || (address >= 0x7ff40000 && end <= 0x7ff70000))
+            || ranges
+                .iter()
+                .any(|&(start, stop)| address < stop && start < end)
+        {
+            return Err("VPU loader segment is outside its banks or overlapping".into());
+        }
+        ranges.push((address, end));
+        entry_found |= entry >= 0x7de00000
+            && entry >= address
+            && entry < address + file
+            && word(elf, header + 24)? & 1 != 0;
+    }
+    if !entry_found {
+        return Err("VPU loader entry has no executable file bytes".into());
+    }
+    Ok(elf.to_vec())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -420,6 +506,77 @@ mod tests {
         data = fixture();
         put(&mut data, 512 + 52, 0);
         assert!(boot_test_image(&data, &parse(&data).unwrap()).is_err());
+    }
+
+    fn loader_fixture() -> Vec<u8> {
+        let original = fixture();
+        let mut data = vec![0; 512 + 144 + 512];
+        data[..512].copy_from_slice(&original[..512]);
+        data[15] = b'2';
+        put(&mut data, 4, 144 + 512);
+        let payload = &mut data[512..];
+        put(payload, 0, 0x21005000);
+        put(payload, 40, 144);
+        put(payload, 44, 512);
+        put(payload, 76, 1);
+        put(payload, 80, 100);
+        put(payload, 100, 0x61);
+        put(payload, 104, 0);
+        put(payload, 108, 512);
+        payload[112..131].copy_from_slice(b"vpu_flo_d2d_kupckuv");
+        payload[144..].copy_from_slice(&original[672..]);
+        let elf = &mut payload[144..];
+        put(elf, 24, 0x7de00000);
+        for offset in [52 + 8, 52 + 12] {
+            put(elf, offset, 0x7de00000);
+        }
+        for offset in [52 + 32 + 8, 52 + 32 + 12] {
+            put(elf, offset, 0x7de038b8);
+        }
+        data
+    }
+
+    #[test]
+    fn loader_export_preserves_the_complete_bounded_elf() {
+        let data = loader_fixture();
+        let elf = loader_test_image(&data, &parse(&data).unwrap()).unwrap();
+        assert_eq!(&elf, &data[512 + 144..]);
+        assert_eq!(word(&elf, 24).unwrap(), 0x7de00000);
+    }
+
+    #[test]
+    fn loader_export_rejects_wrong_name_core_and_escaped_source() {
+        for (offset, value) in [
+            (512 + 100, 0x62),
+            (512 + 104, 1),
+            (512 + 108, 0x40001),
+            (512 + 108, 0),
+        ] {
+            let mut data = loader_fixture();
+            put(&mut data, offset, value);
+            assert!(loader_test_image(&data, &parse(&data).unwrap()).is_err());
+        }
+        let mut data = loader_fixture();
+        data[15] = b'1';
+        assert!(loader_test_image(&data, &parse(&data).unwrap()).is_err());
+        data = loader_fixture();
+        data[512 + 112] = b'x';
+        assert!(loader_test_image(&data, &parse(&data).unwrap()).is_err());
+    }
+
+    #[test]
+    fn loader_export_rejects_invalid_machine_entry_and_memory() {
+        for (offset, value) in [
+            (18, 0),
+            (24, 0x7da00000),
+            (52 + 8, 0x7da00000),
+            (52 + 20, 0x20000),
+            (52 + 24, 4),
+        ] {
+            let mut data = loader_fixture();
+            put(&mut data, 512 + 144 + offset, value);
+            assert!(loader_test_image(&data, &parse(&data).unwrap()).is_err());
+        }
     }
 
     #[test]

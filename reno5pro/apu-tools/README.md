@@ -22,6 +22,8 @@ camera acceleration remain unfinished.
 | `sudo mt6885-apu chain-test` | Submit 73 fixed depthwise commands and compare every separate output |
 | `sudo mt6885-apu model-test` | Run three fixed portrait-model passes and check input dependence and repeatability |
 | `sudo mt6885-apu model-landscape-test` | Perform the same checks with the landscape model |
+| `sudo mt6885-apu vpu-mailbox-test` | Boot VPU0, exchange a versioned mailbox command and suspend |
+| `sudo mt6885-apu vpu-loader-test` | Load the fixed private algorithm and compare 79 entry-code bytes |
 | `sudo mt6885-apu vpu-boot-test` | Boot the fixed private VPU0 image and verify ready state, one interrupt and runtime suspend |
 | `sudo mt6885-apu edma-copy-test` | Copy and verify 64 KiB through EDMA |
 | `mt6885-apu-firmware FILE.img ...` | Inspect metadata and algorithm names in device-owned VPU partition dumps |
@@ -102,7 +104,7 @@ diagnostics below additionally test execution. Quantization and independent
 model-output validation remain unfinished.
 
 The parser, loader and diagnostic exporter have 29 unit tests. Including
-model I/O and the other tools, the package has 74 unit tests. Proprietary
+model I/O and the other tools, the package has 79 unit tests. Proprietary
 model payloads remain outside the package and Git history.
 
 The inspector also audits candidate tag-2 references and command-record
@@ -253,13 +255,15 @@ The two algorithm-only partitions can still be inspected without
 
 
 The loader also prepares a local-memory transfer bundle for each boot
-executable. Each is 4 KiB and has five records. File-backed records point
-inside the bundle, while zero-fill records use source marker 0xffffffff.
-All three bundles match a separate ELF-based implementation. The record
-headers and allocation sizes also agree with nine existing preloaded
-algorithm descriptors, covering both file-backed and zero-fill records.
-The source partition stores those headers separately from the ELF data.
-Diagnostic 252 verifies the VPU0 firmware-ready handshake.
+executable. Each is 4 KiB and has two initialized records. BSS remains
+zero-initialized in the offline bank images and is excluded from the boot
+transfer. A metadata-based reference independently confirms all three boot
+bundles. Diagnostic 255 verifies startup, mailbox commands and loading.
+
+Preloaded algorithms have a separate observed descriptor format that can
+include source marker 0xffffffff. Their record headers agree with nine
+stock descriptors. The bootstrap receiver treats that marker as an address,
+so sending it during SET_DEBUG faults. The boot exporter now forbids it.
 
 ## VPU0 firmware boot test
 
@@ -284,3 +288,35 @@ cycle. Altered and truncated firmware is rejected before power-up, and an
 inherited descriptor rejects an unprivileged read. Denial and Droidloom
 remain active. VPU algorithm execution, dynamic firmware loading and
 performance tuning remain unfinished.
+
+
+## VPU mailbox and fixed algorithm loading
+
+Diagnostic 255 also passes a native SET_DEBUG exchange with firmware
+protocol value 0x21060112. The ready state includes the XOS context-unlock
+flag. The kernel checks the command completion and one interrupt before
+requesting power-down.
+
+Prepare the private loader input with
+`mt6885-apu-firmware --prepare-loader-test PRIVATE_CAM_VPU2.img NEW_PRIVATE.elf`.
+The exporter selects only the VPU0 unpack algorithm, bounds its source and
+program segments, checks the Xtensa executable entry and rejects other
+partitions, cores, memory banks or ambiguous selections. The output is new
+and mode 0600. Its complete bytes match the independent extraction.
+
+Supply that private file as `mediatek/mt6885/vpu0-unpack.elf` through the
+firmware loader. The kernel accepts only its exact length and SHA-256.
+`sudo mt6885-apu vpu-loader-test` boots, performs the mailbox exchange, loads
+the ELF through DO_LOADER and compares all 79 entry-function bytes at the
+fixed algorithm address. It then suspends and frees the tested mappings.
+
+Ten mixed mailbox/loader cycles with concurrent MDLA and EDMA pass. All
+engines and IOMMUs suspend afterward. The original 31 native ABI checks and
+inherited-descriptor checks pass too. These results establish loading and
+entry-code integrity. No D2D image-processing request has been submitted.
+Algorithm input/settings layouts and numerical output still need validation.
+
+The root-only `fault_work` debugfs file makes the retained 72 KiB firmware
+work area available after a failed test. Healthy tests return ENODATA there.
+It was used to identify the bootstrap source-address exception. This is a
+bring-up diagnostic with no stable userspace ABI.
