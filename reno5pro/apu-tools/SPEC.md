@@ -165,3 +165,12 @@ No code from the proprietary runtime is executed by this inspector.
 Relocation semantics, datatype/quantization interpretation and native
 submission of these models remain unfinished. Container parsing cannot
 establish numerical correctness or camera acceleration.
+
+The candidate relocation audit finds tag 2 in all 254 records. Shifting each
+reference right by three selects a known tensor or payload ID. Command
+locations are unique, four-byte aligned and in range. Their offsets within
+448-byte records are 0x0, 0x4, 0x8, 0x54, 0xb4 and 0xd8. Each second field
+is smaller than the candidate target extent. These relationships support
+further relocation analysis, with execution semantics still unverified.
+Both command streams have sequential IDs 1–73 and completion enabled only
+on the final record.

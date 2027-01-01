@@ -227,6 +227,43 @@ impl Section {
         Ok(())
     }
 
+    fn relocation_audit(&self) -> RelocationAudit {
+        let extents: HashMap<_, _> = self
+            .blobs
+            .iter()
+            .map(|blob| (blob.key, blob.range.len() as u64))
+            .chain(self.tensors.iter().map(|tensor| (tensor.id, tensor.bytes)))
+            .collect();
+        let command_bytes = self
+            .blobs
+            .iter()
+            .find(|blob| blob.key == self.command_key)
+            .map(|blob| blob.range.len() as u64);
+        let mut offsets = HashSet::new();
+        let mut audit = RelocationAudit::default();
+        for &(offset, field, token) in &self.relocations {
+            if !offsets.insert(offset) {
+                audit.duplicate_offsets += 1;
+            }
+            if offset % 4 != 0 || command_bytes.is_none_or(|bytes| u64::from(offset) + 4 > bytes) {
+                audit.invalid_offsets += 1;
+            }
+            if token & 7 != 2 {
+                audit.other_tags += 1;
+                continue;
+            }
+            if let Some(&bytes) = extents.get(&(token >> 3)) {
+                audit.resolved += 1;
+                if u64::from(field) >= bytes {
+                    audit.outside_targets += 1;
+                }
+            } else {
+                audit.unresolved += 1;
+            }
+        }
+        audit
+    }
+
     fn buffer_bytes(&self) -> Result<u64> {
         self.buffers.iter().try_fold(0u64, |sum, buffer| {
             sum.checked_add(buffer.bytes)
@@ -260,6 +297,45 @@ impl Section {
             }
         }
     }
+}
+
+#[derive(Debug, Default)]
+struct RelocationAudit {
+    resolved: usize,
+    unresolved: usize,
+    other_tags: usize,
+    outside_targets: usize,
+    duplicate_offsets: usize,
+    invalid_offsets: usize,
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct CommandAudit {
+    records: usize,
+    sequential_ids: usize,
+    interrupt_records: usize,
+    last_interrupt: bool,
+}
+
+fn command_audit(data: &[u8]) -> Option<CommandAudit> {
+    if data.is_empty() || data.len() % MDLA_COMMAND_BYTES != 0 {
+        return None;
+    }
+    let mut audit = CommandAudit {
+        records: data.len() / MDLA_COMMAND_BYTES,
+        ..Default::default()
+    };
+    for (index, record) in data.chunks_exact(MDLA_COMMAND_BYTES).enumerate() {
+        let id = u32::from_le_bytes(record[0x150..0x154].try_into().unwrap());
+        let interrupt = u32::from_le_bytes(record[0x154..0x158].try_into().unwrap());
+        audit.sequential_ids += usize::from(id as usize == index + 1);
+        let enabled = interrupt & (1 << 24) != 0;
+        audit.interrupt_records += usize::from(enabled);
+        if index + 1 == audit.records {
+            audit.last_interrupt = enabled;
+        }
+    }
+    Some(audit)
 }
 
 #[derive(Debug)]
@@ -359,6 +435,18 @@ fn inspect(path: &Path) -> Result<()> {
                 section.blobs.len(),
                 section.extensions.len()
             );
+            let relocations = section.relocation_audit();
+            println!(
+                "    Tag-2 reference audit, {} known shifted IDs, {} unknown IDs, {} other tags",
+                relocations.resolved, relocations.unresolved, relocations.other_tags
+            );
+            println!(
+                "    Offset audit, {} invalid command locations, {} duplicate locations, {} second fields outside target lengths",
+                relocations.invalid_offsets,
+                relocations.duplicate_offsets,
+                relocations.outside_targets
+            );
+
             if let Some(blob) = section
                 .blobs
                 .iter()
@@ -374,6 +462,14 @@ fn inspect(path: &Path) -> Result<()> {
                     println!(
                         "    Length matches {} records of the 448-byte MDLA format, execution unverified",
                         blob.range.len() / MDLA_COMMAND_BYTES
+                    );
+                    let audit = command_audit(&data[blob.range.clone()]).unwrap();
+                    println!(
+                        "    MDLA-layout audit, {}/{} sequential IDs, {} completion-enabled records, final completion {}",
+                        audit.sequential_ids,
+                        audit.records,
+                        audit.interrupt_records,
+                        audit.last_interrupt
                     );
                 }
             } else {
@@ -548,5 +644,49 @@ mod tests {
                 let _ = parse(&data);
             }
         }
+    }
+    #[test]
+    fn relocation_audit_tracks_candidate_references() {
+        let mut model = parse(&minimal()).unwrap();
+        let section = &mut model.graphs[0].sections[0];
+        section.relocations = vec![(0, 0, (0x123 << 3) | 2)];
+        let audit = section.relocation_audit();
+        assert_eq!(audit.resolved, 1);
+        assert_eq!(audit.invalid_offsets, 0);
+        assert_eq!(audit.outside_targets, 0);
+        section.relocations.push((0, 4, (0x123 << 3) | 2));
+        section.relocations.push((4, 0, (0x999 << 3) | 2));
+        section.relocations.push((0, 0, 3));
+        let audit = section.relocation_audit();
+        assert_eq!(audit.resolved, 2);
+        assert_eq!(audit.unresolved, 1);
+        assert_eq!(audit.other_tags, 1);
+        assert_eq!(audit.outside_targets, 1);
+        assert_eq!(audit.duplicate_offsets, 2);
+        assert_eq!(audit.invalid_offsets, 1);
+    }
+    #[test]
+    fn command_audit_checks_ids_and_last_interrupt() {
+        let mut data = vec![0u8; 2 * MDLA_COMMAND_BYTES];
+        for index in 0..2 {
+            let base = index * MDLA_COMMAND_BYTES;
+            data[base + 0x150..base + 0x154].copy_from_slice(&(index as u32 + 1).to_le_bytes());
+        }
+        let last = MDLA_COMMAND_BYTES + 0x154;
+        data[last..last + 4].copy_from_slice(&(1u32 << 24).to_le_bytes());
+        let audit = command_audit(&data).unwrap();
+        assert_eq!(
+            audit,
+            CommandAudit {
+                records: 2,
+                sequential_ids: 2,
+                interrupt_records: 1,
+                last_interrupt: true
+            }
+        );
+        data[0x150] = 99;
+        assert_eq!(command_audit(&data).unwrap().sequential_ids, 1);
+        assert!(command_audit(&[]).is_none());
+        assert!(command_audit(&data[..data.len() - 1]).is_none());
     }
 }

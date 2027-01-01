@@ -61,7 +61,7 @@ the APU path disabled. No Snap or Android runtime is required.
 
 Host validation covers arm64 W=1 components, the full Image and DTB,
 strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
-35 tool unit tests. Device checks cover numerical comparisons, concurrent
+37 tool unit tests. Device checks cover numerical comparisons, concurrent
 transfers, mapping checks, runtime PM and native ABI error handling.
 
 The fixed-workload drivers bound completion waits and retain DMA backing
@@ -75,5 +75,5 @@ bring-up tasks. The implementation reference is `apu-tools/SPEC.md`.
 The native model inspector additionally parses two device-owned camera
 models without invoking Android code. Both contain a 73-record command
 payload and complete buffer, tensor and relocation inventories. Version
-0.4.0 of the tools adds this read-only inspection. The model execution
+0.4.1 of the tools adds this read-only inspection and relocation audits. The model execution
 backend remains unfinished.

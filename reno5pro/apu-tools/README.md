@@ -94,5 +94,12 @@ relocations. Both have a 256×256×3 input. Their output shapes differ with
 orientation. This is format validation only. Native model execution still
 needs relocation, memory-layout and quantization validation.
 
-The parser has 12 unit tests, bringing the package total to 35. Proprietary
+The parser has 14 unit tests, bringing the package total to 37. Proprietary
 model payloads remain outside the package and Git history.
+
+The inspector also audits candidate tag-2 references and command-record
+completion fields. Both camera models resolve all 254 shifted IDs, have
+unique in-range command patch locations, and have sequential IDs 1–73 with
+completion enabled only on the final record. The second relocation field
+fits within its candidate target in both models. Its address-addend semantics
+still need independent validation. The audit never patches or submits commands.
