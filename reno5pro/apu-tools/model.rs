@@ -17,6 +17,8 @@ const MAX_RANK: usize = 32;
 const FORMAT: u32 = 0x314af;
 const MDLA_COMMAND_BYTES: usize = 448;
 
+mod load;
+
 type Result<T> = std::result::Result<T, String>;
 
 struct Reader<'a> {
@@ -389,7 +391,7 @@ fn parse(data: &[u8]) -> Result<Model> {
     })
 }
 
-fn inspect(path: &Path) -> Result<()> {
+fn inspect(path: &Path, check_load: bool) -> Result<()> {
     let mut data = Vec::new();
     File::open(path)
         .map_err(|error| error.to_string())?
@@ -482,18 +484,34 @@ fn inspect(path: &Path) -> Result<()> {
             section.describe_bindings("Output", &section.outputs);
         }
     }
-    println!("Structural inspection only. No hardware access or model execution.");
+    if check_load {
+        let prepared = load::prepare(&model, &data, 0x300000000)?;
+        println!(
+            "Native load check, {} staged bytes, {} relocated words, {} commands, {} input views, {} output views",
+            prepared.arena.len(),
+            prepared.relocations,
+            prepared.commands.len() / MDLA_COMMAND_BYTES,
+            prepared.inputs.len(),
+            prepared.outputs.len(),
+        );
+        println!("Addresses use an offline test layout. No DMA memory is allocated.");
+    }
+    println!("No hardware access or model execution.");
     Ok(())
 }
 
 fn main() -> ExitCode {
-    let arguments: Vec<_> = env::args_os().skip(1).collect();
+    let mut arguments: Vec<_> = env::args_os().skip(1).collect();
+    let check_load = arguments.first().is_some_and(|arg| arg == "--check-load");
+    if check_load {
+        arguments.remove(0);
+    }
     if arguments.is_empty() {
-        eprintln!("usage mt6885-apu-model DEVICE_OWNED_MODEL.dla ...");
+        eprintln!("usage mt6885-apu-model [--check-load] DEVICE_OWNED_MODEL.dla ...");
         return ExitCode::FAILURE;
     }
     for argument in arguments {
-        if let Err(error) = inspect(Path::new(&argument)) {
+        if let Err(error) = inspect(Path::new(&argument), check_load) {
             eprintln!(
                 "model inspection failed for {} — {error}",
                 Path::new(&argument).display()

@@ -162,7 +162,7 @@ matching 73 records of 448 bytes. Their inputs are 1×256×256×3, with outputs
 1×90×120×22 and 1×120×90×22. The payload order and command key differ.
 
 No code from the proprietary runtime is executed by this inspector.
-Relocation semantics, datatype/quantization interpretation and native
+Datatype/quantization interpretation and native hardware
 submission of these models remain unfinished. Container parsing cannot
 establish numerical correctness or camera acceleration.
 
@@ -171,6 +171,36 @@ reference right by three selects a known tensor or payload ID. Command
 locations are unique, four-byte aligned and in range. Their offsets within
 448-byte records are 0x0, 0x4, 0x8, 0x54, 0xb4 and 0xd8. Each second field
 is smaller than the candidate target extent. These relationships support
-further relocation analysis, with execution semantics still unverified.
+the native offline loader, with hardware execution still unverified.
 Both command streams have sequential IDs 1–73 and completion enabled only
 on the final record.
+
+
+### Address relocation and native staging
+
+The matching runtime's address-patching routine at ELF virtual offset
+0xd8c98 copies `1 << (token & 7)` bytes. It looks up `token >> 3`,
+resolves a backing-buffer address, adds the tensor's offset and the signed
+32-bit second record field, then patches the command at the first record
+field. The vtable helper selects a device-visible address. Analysis uses
+PT_LOAD mappings and the Ghidra image base separately from ELF offsets.
+
+All 123 payload IDs in each camera model resolve to tensors, and each
+payload length equals its tensor length. Constant buffers and the command
+buffer have complete initial payloads. Inputs, outputs and scratch storage
+have no initial payload. Multiple scratch tensors share backing allocations.
+The offline loader preserves those aliases instead of allocating each tensor
+separately. It preserves existing command control fields.
+
+The native loader builds 4 KiB-aligned backing-buffer layouts and applies
+four-byte address relocations in a simulated APU aperture. It bounds the
+staging allocation, checks I/O views, rejects overlapping initial payloads,
+and supports signed addends only within their backing buffer. The supported
+metadata and address-field offsets are an explicit subset. It does not
+assume that every structurally valid model is executable.
+
+Both complete camera images match an independent reference byte-for-byte
+at simulated bases 0x300000000 and 0x310000000. Unit tests also cover signed
+addend underflow, allocation limits, missing constants, invalid I/O bindings,
+unknown relocation widths and command-control patch attempts. The load
+check neither invokes the proprietary runtime nor accesses hardware.

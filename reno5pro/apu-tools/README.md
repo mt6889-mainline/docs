@@ -94,12 +94,41 @@ relocations. Both have a 256×256×3 input. Their output shapes differ with
 orientation. This is format validation only. Native model execution still
 needs relocation, memory-layout and quantization validation.
 
-The parser has 14 unit tests, bringing the package total to 37. Proprietary
+The parser and offline loader have 27 unit tests, bringing the package total to 50. Proprietary
 model payloads remain outside the package and Git history.
 
 The inspector also audits candidate tag-2 references and command-record
 completion fields. Both camera models resolve all 254 shifted IDs, have
 unique in-range command patch locations, and have sequential IDs 1–73 with
 completion enabled only on the final record. The second relocation field
-fits within its candidate target in both models. Its address-addend semantics
-still need independent validation. The audit never patches or submits commands.
+fits within its candidate target in both models. The audit never submits commands.
+
+
+## Native model load check
+
+Run `mt6885-apu-model --check-load PRIVATE_MODEL.dla` to build an offline
+buffer layout, copy constant and command payloads, and relocate command
+addresses in ordinary process memory. Both device-owned camera models pass
+with 7,606,272 staged bytes, 254 relocated words and 73 command records.
+Complete staged images match a separate reference implementation at two
+simulated allocation bases. The input file is unchanged and no image is
+written to disk by this command.
+
+The supported subset has one fixed-shape type-201 section, known buffer
+attributes, complete nonoverlapping constant payloads, matching graph and
+section I/O views, and four-byte MDLA address relocations. Staging is capped
+at 128 MiB. The loader checks signed addends against backing-buffer bounds,
+address-aperture limits, known address fields, command IDs and final
+completion signalling. Unknown cases fail explicitly.
+
+The relocation calculation was checked against the matching runtime's
+address-patching routine. The low three token bits encode the logarithm of
+the copy width. The remaining bits select a tensor ID. The second record
+field is a signed 32-bit byte addend. The address is the backing allocation
+base plus tensor offset plus that addend.
+
+This command uses a simulated APU address range. It opens no device node,
+allocates no DMA mappings and submits no commands. Address preparation does
+not establish tensor packing, numerical correctness, command memory-access
+bounds or hardware execution. A kernel submission backend and independent
+model-output validation are still required.
