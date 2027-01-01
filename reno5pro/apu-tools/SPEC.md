@@ -140,3 +140,28 @@ known addresses, command ID and completion controls. No user addresses or
 arbitrary command buffers are accepted. The wait is bounded to two seconds.
 On timeout or uncertain completion, buffers and power remain held and the
 engine rejects further work until reboot.
+
+## Compiled-model container investigation
+
+The older device runtime accepts a low 12-bit magic of 0xd1a and a 20-bit
+format field of 0x314af in the first little-endian 64-bit word. The separate
+runtime.5 library expects format 0x33f42. These formats must remain distinct.
+The new read-only inspector supports the first format only.
+
+The container serializes graph and section counts, section metadata,
+relocation records, buffer descriptions, tensor descriptions, I/O bindings
+and keyed payload ranges. Counts and integer fields are little-endian.
+Mixed-size records are packed in the stream. Payload spans are checked
+against the entire file and tensor spans against their declared buffers.
+Unknown metadata retains numeric labels pending semantic validation.
+
+Both private camera models are 4,893,639 bytes and parse to exact end of
+file. Each has one graph section, 128 buffer descriptions, 169 tensors,
+254 relocations and 123 payloads. The command payload has 32,704 bytes,
+matching 73 records of 448 bytes. Their inputs are 1×256×256×3, with outputs
+1×90×120×22 and 1×120×90×22. The payload order and command key differ.
+
+No code from the proprietary runtime is executed by this inspector.
+Relocation semantics, datatype/quantization interpretation and native
+submission of these models remain unfinished. Container parsing cannot
+establish numerical correctness or camera acceleration.

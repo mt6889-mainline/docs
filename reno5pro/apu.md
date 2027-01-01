@@ -13,6 +13,7 @@
 | MDLA0 depthwise workload | Working in fixed tests | All 31,744 output bytes match |
 | MDLA0 convolution workload | Working in fixed tests | All 2,097,152 output bytes match |
 | Runtime power-off | Working in tested cycles | Both engines and both IOMMUs return to suspend |
+| Compiled-model inspection | Working for one format | Two device-owned camera models parse completely |
 | General model execution | Not implemented | Compiler/runtime and model-submission interface remain |
 | MDLA1 | Untested | Disabled in the test profile |
 | VPU cores | Not working yet | Firmware metadata inspected, startup path unfinished |
@@ -60,7 +61,7 @@ the APU path disabled. No Snap or Android runtime is required.
 
 Host validation covers arm64 W=1 components, the full Image and DTB,
 strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
-23 tool unit tests. Device checks cover numerical comparisons, concurrent
+35 tool unit tests. Device checks cover numerical comparisons, concurrent
 transfers, mapping checks, runtime PM and native ABI error handling.
 
 The fixed-workload drivers bound completion waits and retain DMA backing
@@ -70,3 +71,9 @@ reboot in that case. Manual bind and unbind controls are suppressed.
 Next work is a native model/runtime interface and independently validated
 command generation. VPU startup and higher clock operation remain separate
 bring-up tasks. The implementation reference is `apu-tools/SPEC.md`.
+
+The native model inspector additionally parses two device-owned camera
+models without invoking Android code. Both contain a 73-record command
+payload and complete buffer, tensor and relocation inventories. Version
+0.4.0 of the tools adds this read-only inspection. The model execution
+backend remains unfinished.

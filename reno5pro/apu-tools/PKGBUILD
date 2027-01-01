@@ -1,6 +1,6 @@
 # Native Linux diagnostics for the MT6885/MT6889 APU bring-up.
 pkgname=mt6885-apu-tools
-pkgver=0.3.1
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='Native Linux MT6885 APU firmware and execution diagnostics'
 arch=(aarch64 x86_64)
@@ -8,17 +8,18 @@ license=(GPL-2.0-only)
 depends=(glibc gcc-libs)
 makedepends=(rust binutils)
 options=(!debug !strip)
-source=(firmware.rs info.rs vector.rs README.md SPEC.md mt6885-apu.h)
+source=(firmware.rs info.rs vector.rs model.rs README.md SPEC.md mt6885-apu.h)
 sha256sums=('50ae24e72bfa3a6b4d54be1495e90551c26460ccbdc0612c47d9a8af42616337'
             'be779abf40109b1a8333d39bbc061259c2a7b5882c7ee2246366473ce27d7c88'
             '2af74deb53856341909975f4ca5fb081ace922c192bd9d557f00b7c11e5d2d10'
-            '44600ebd4ba66b19afccf6c4d7e26c977ee55ac5d08f549bc62fe7fe77591b47'
-            '7700e6afe8a163b4316530a8e91e2b17d442167a609b9f8cbabb3f26f18e2fc6'
+            '4f1de4024aca087c48a6411fdfd655bab9084ca67089a2bf166a5f7dbf055ffd'
+            '7ef1be722fdf85e68f3d7bae1fba2dab391b0399a4ca05566eda891b96352b11'
+            '5914334d14a292a5889686843cfb4570793f86c7d219ec2efed2ed56e4a84c95'
             '4cd6a7b8787020543fda21209181322501cd50f496c03dfde14bb0a7c025ea8e')
 
 build() {
   if [[ -n ${APU_BIN_DIR:-} ]]; then
-    for binary in mt6885-apu-firmware mt6885-apu-info mt6885-apu-vector; do
+    for binary in mt6885-apu-firmware mt6885-apu-info mt6885-apu-vector mt6885-apu-model; do
       readelf -h "$APU_BIN_DIR/$binary" | grep -q 'Machine:.*AArch64' || return 1
       readelf -l "$APU_BIN_DIR/$binary" | grep -q '/lib/ld-linux-aarch64.so.1' || return 1
       cp "$APU_BIN_DIR/$binary" "$binary" || return 1
@@ -28,6 +29,7 @@ build() {
   rustc --edition 2024 -D warnings -C opt-level=2 firmware.rs -o mt6885-apu-firmware
   rustc --edition 2024 -D warnings -C opt-level=2 info.rs -o mt6885-apu-info
   rustc --edition 2024 -D warnings -C opt-level=2 vector.rs -o mt6885-apu-vector
+  rustc --edition 2024 -D warnings -C opt-level=2 model.rs -o mt6885-apu-model
 }
 
 check() {
@@ -37,9 +39,12 @@ check() {
   ./info-tests
   rustc --edition 2024 -D warnings --test vector.rs -o vector-tests
   ./vector-tests
+  rustc --edition 2024 -D warnings --test model.rs -o model-tests
+  ./model-tests
 }
 
 package() {
+  install -Dm755 mt6885-apu-model "$pkgdir/usr/bin/mt6885-apu-model"
   install -Dm755 mt6885-apu-vector "$pkgdir/usr/bin/mt6885-apu-vector"
   install -Dm755 mt6885-apu-firmware "$pkgdir/usr/bin/mt6885-apu-firmware"
   install -Dm755 mt6885-apu-info "$pkgdir/usr/bin/mt6885-apu"

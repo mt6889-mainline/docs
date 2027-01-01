@@ -77,3 +77,22 @@ The package installs its native ABI header at `/usr/include/mt6885-apu.h`.
 Arguments are an output directory followed by offsets. Check decompilation
 against disassembly and matching vendor source. Generated output stays in
 the private workspace.
+
+## Compiled-model inspection
+
+The model inspector reads the device runtime's DLA format 0x314af. It checks
+bounded counts, lengths, buffer IDs, tensor ranges and complete file
+consumption. It reports graph sections, relocation counts, payload ranges
+and I/O tensor shapes. Raw metadata and attribute values retain their
+uninterpreted numeric form. A payload length divisible by 448 is reported
+as a layout match with the MDLA command size. This does not validate the
+commands or execute the model.
+
+Two privately extracted camera models parse completely. Each contains 73
+448-byte command records, 128 buffers, 169 tensor descriptions and 254
+relocations. Both have a 256×256×3 input. Their output shapes differ with
+orientation. This is format validation only. Native model execution still
+needs relocation, memory-layout and quantization validation.
+
+The parser has 12 unit tests, bringing the package total to 35. Proprietary
+model payloads remain outside the package and Git history.
