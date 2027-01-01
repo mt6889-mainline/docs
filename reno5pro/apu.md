@@ -65,7 +65,7 @@ the APU path disabled. No Snap or Android runtime is required.
 
 Host validation covers arm64 W=1 components, the full Image and DTB,
 strict checkpatch, binding schemas, matching C/Rust ioctl layouts and
-69 tool unit tests. Device checks cover numerical comparisons, concurrent
+71 tool unit tests. Device checks cover numerical comparisons, concurrent
 transfers, mapping checks, runtime PM and native ABI error handling.
 
 The fixed-workload drivers bound completion waits and retain DMA backing
@@ -98,7 +98,7 @@ while the changed input changes over 233,000 output bytes. Five paired model
 cycles with concurrent EDMA also pass. Both engines and IOMMUs suspend after
 testing. Altered model files and unprivileged inherited debugfs descriptors
 are rejected. Numerical accuracy and camera acceleration remain unverified.
-The native Arch tools are version 0.8.0.
+The native Arch tools are version 0.9.0.
 
 
 Diagnostic 250 adds bounded native model I/O through `/dev/apusys`.
@@ -114,3 +114,10 @@ Native VPU preparation now reconstructs all three Xtensa boot images,
 including the zero-initialized regions absent from the partition code table.
 All twelve reset/main/local-data/local-instruction images match an
 independent ELF loader byte-for-byte. Hardware VPU startup remains unfinished.
+
+
+Local-memory transfer descriptors are prepared too. All three 4 KiB boot
+bundles match an independent implementation, and nine existing algorithm
+headers confirm file-backed and zero-fill record encoding. Kernel 250
+remains running. No VPU hardware startup or physical-memory dump was
+performed during this preparation.

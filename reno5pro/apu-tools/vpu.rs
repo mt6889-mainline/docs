@@ -18,6 +18,7 @@ pub(super) struct CoreImage {
     pub regions: Vec<Region>,
     pub load_segments: usize,
     pub zero_fill_bytes: usize,
+    pub local_image: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -46,6 +47,72 @@ fn region(name: &'static str, address: u32, size: usize) -> Result<Region> {
         address,
         bytes,
     })
+}
+
+struct LocalSegment {
+    address: u32,
+    memory: u32,
+    data: Vec<u8>,
+}
+
+fn local_bundle(segments: &[LocalSegment]) -> Result<Vec<u8>> {
+    if segments.is_empty() || segments.len() > 64 {
+        return Err("invalid VPU local-memory segment count".into());
+    }
+    let mut ranges = Vec::new();
+    for segment in segments {
+        let end = segment
+            .address
+            .checked_add(segment.memory)
+            .ok_or("VPU local address overflow")?;
+        if !((segment.address >= 0x7ff00000 && end <= 0x7ff40000)
+            || (segment.address >= 0x7ff40000 && end <= 0x7ff70000))
+            || ranges
+                .iter()
+                .any(|&(start, stop)| segment.address < stop && start < end)
+        {
+            return Err("VPU local-memory extent is outside a bank or overlapping".into());
+        }
+        ranges.push((segment.address, end));
+    }
+    let header = 4 + segments.len() * 12;
+    let bytes = segments.iter().try_fold(header, |total, segment| {
+        if segment.memory == 0
+            || (!segment.data.is_empty() && segment.data.len() != segment.memory as usize)
+        {
+            return Err("invalid VPU local-memory extent");
+        }
+        total
+            .checked_add(segment.data.len())
+            .ok_or("VPU local-memory total overflow")
+    })?;
+    let padded = bytes
+        .checked_add(4095)
+        .ok_or("VPU local-memory padding overflow")?
+        & !4095;
+    if padded > 0x71000 {
+        return Err("VPU local-memory bundle exceeds the bank limit".into());
+    }
+    let mut image = vec![0; padded];
+    image[..4].copy_from_slice(&(segments.len() as u32).to_le_bytes());
+    let mut offset = header;
+    for (index, segment) in segments.iter().enumerate() {
+        let source = if segment.data.is_empty() {
+            u32::MAX
+        } else {
+            offset as u32
+        };
+        for (word, value) in [source, segment.address, segment.memory]
+            .into_iter()
+            .enumerate()
+        {
+            let start = 4 + index * 12 + word * 4;
+            image[start..start + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        image[offset..offset + segment.data.len()].copy_from_slice(&segment.data);
+        offset += segment.data.len();
+    }
+    Ok(image)
 }
 
 fn stage_core(
@@ -89,8 +156,10 @@ fn stage_core(
         ],
         load_segments: 0,
         zero_fill_bytes: 0,
+        local_image: Vec::new(),
     };
     let mut initialized = Vec::new();
+    let mut local_segments = Vec::new();
     let mut destinations = Vec::new();
     let mut executable_entry = false;
     for index in 0..count {
@@ -130,6 +199,22 @@ fn stage_core(
         let start = (address - destination.address) as usize;
         destination.bytes[start..start + file as usize]
             .copy_from_slice(&elf[offset..offset + file as usize]);
+        if matches!(destination.name, "dmem" | "imem") {
+            if file != 0 {
+                local_segments.push(LocalSegment {
+                    address,
+                    memory: file,
+                    data: elf[offset..offset + file as usize].to_vec(),
+                });
+            }
+            if memory > file {
+                local_segments.push(LocalSegment {
+                    address: address + file,
+                    memory: memory - file,
+                    data: Vec::new(),
+                });
+            }
+        }
         result.load_segments += 1;
         result.zero_fill_bytes += (memory - file) as usize;
         executable_entry |= entry >= address && entry < address + file && flags & 1 != 0;
@@ -147,6 +232,7 @@ fn stage_core(
     if !executable_entry || initialized != metadata {
         return Err("VPU ELF load segments disagree with the partition metadata or entry".into());
     }
+    result.local_image = local_bundle(&local_segments)?;
     Ok(result)
 }
 
@@ -274,6 +360,73 @@ mod tests {
         assert_eq!(&core.regions[3].bytes[..2], &[9, 10]);
         assert!(core.regions[2].bytes.iter().all(|&byte| byte == 0));
     }
+    #[test]
+    fn local_memory_header_payload_and_zero_fill_marker() {
+        let segments = [
+            LocalSegment {
+                address: 0x7ff04000,
+                memory: 4,
+                data: vec![1, 2, 3, 4],
+            },
+            LocalSegment {
+                address: 0x7ff05000,
+                memory: 16,
+                data: vec![],
+            },
+            LocalSegment {
+                address: 0x7ff40000,
+                memory: 2,
+                data: vec![5, 6],
+            },
+        ];
+        let image = local_bundle(&segments).unwrap();
+        let words: Vec<_> = image[..40]
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        assert_eq!(
+            words,
+            [
+                3,
+                40,
+                0x7ff04000,
+                4,
+                u32::MAX,
+                0x7ff05000,
+                16,
+                44,
+                0x7ff40000,
+                2
+            ]
+        );
+        assert_eq!(&image[40..46], &[1, 2, 3, 4, 5, 6]);
+        assert_eq!(image.len(), 4096);
+        assert!(image[46..].iter().all(|&byte| byte == 0));
+    }
+    #[test]
+    fn local_memory_extents_are_checked() {
+        assert!(local_bundle(&[]).is_err());
+        for segment in [
+            LocalSegment {
+                address: 0x7ff04000,
+                memory: 3,
+                data: vec![1, 2],
+            },
+            LocalSegment {
+                address: 0x7ff04000,
+                memory: 0,
+                data: vec![],
+            },
+            LocalSegment {
+                address: 0x7ff04000,
+                memory: 0x71000,
+                data: vec![1; 0x71000],
+            },
+        ] {
+            assert!(local_bundle(&[segment]).is_err());
+        }
+    }
+
     #[test]
     fn all_boot_container_truncations_fail() {
         let data = fixture();

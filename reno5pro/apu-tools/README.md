@@ -100,7 +100,7 @@ diagnostics below additionally test execution. Quantization and independent
 model-output validation remain unfinished.
 
 The parser, loader and diagnostic exporter have 29 unit tests. Including
-model I/O and the other tools, the package has 69 unit tests. Proprietary
+model I/O and the other tools, the package has 71 unit tests. Proprietary
 model payloads remain outside the package and Git history.
 
 The inspector also audits candidate tag-2 references and command-record
@@ -248,3 +248,13 @@ This command accesses no device node and writes no firmware files. VPU
 power-up, fixed IOVA mappings, local-memory loading and the startup mailbox
 handshake remain unfinished. The two algorithm-only partitions can still
 be inspected without `--check-load`.
+
+
+The loader also prepares a local-memory transfer bundle for each boot
+executable. Each is 4 KiB and has five records. File-backed records point
+inside the bundle, while zero-fill records use source marker 0xffffffff.
+All three bundles match a separate ELF-based implementation. The record
+headers and allocation sizes also agree with nine existing preloaded
+algorithm descriptors, covering both file-backed and zero-fill records.
+The source partition stores those headers separately from the ELF data.
+A hardware VPU handshake has not been attempted.

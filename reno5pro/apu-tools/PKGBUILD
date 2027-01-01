@@ -1,6 +1,6 @@
 # Native Linux diagnostics for the MT6885/MT6889 APU bring-up.
 pkgname=mt6885-apu-tools
-pkgver=0.8.0
+pkgver=0.9.0
 pkgrel=1
 pkgdesc='Native Linux MT6885 APU firmware and execution diagnostics'
 arch=(aarch64 x86_64)
@@ -9,15 +9,15 @@ depends=(glibc gcc-libs)
 makedepends=(rust binutils)
 options=(!debug !strip)
 source=(firmware.rs info.rs vector.rs model.rs load.rs run.rs vpu.rs README.md SPEC.md mt6885-apu.h)
-sha256sums=('3f5f347ea330180ed5a6e21eed901fc22a3643bd950c3138617187a2828e0c95'
+sha256sums=('0af7e80a9cb5f11fa8ba077ea1f1c9e63688ee9c1c7c51b7abcf3f9022dc113b'
             '1d9fe0f9fa63322ac70168b1833b578d679f64cd544f6624c8b45a7163bf1529'
             '2af74deb53856341909975f4ca5fb081ace922c192bd9d557f00b7c11e5d2d10'
             '7ce36dfd1f05226f9cbf1f397d5814e4f26f9a2101b683b42a0e2118c69b13de'
             '62638ea12dd442f9cadbff52af6a701885f06283e373fccb820e26bb629d9750'
             'ca53bc6d3815f331dc852787c620f70762bd1118d75178cfd353a46656cea062'
-            '46360811442d4a81bdcf3aaa88ede763e7217ebbf4a609c0b0081038e65def84'
-            '13a7ca510ea52f1732aa099d4e320cf48d046ebde1ab9dbcb963a9d4b1b98f97'
-            'a1913295e7aded765564d5e740a259a42c9fb9dd7987fa419788051fb1a09b20'
+            'f5f9479d4d17b97b075c30a97cc70d5a30b630402ff7cdbc883d27e2572d7ab5'
+            '345a3ed575c0dd330107c97a6db0e7cec65467bdf79985580e3c44f2176bb545'
+            '83842b527e7b33f3d505081654c8a1e3a5ee5fd66a5987748d301063da935c52'
             '1240a1d628bb2b7756648cdc79a2e313a090cfad00f061f9f6e517ee27be1f0b')
 
 build() {

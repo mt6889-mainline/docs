@@ -167,6 +167,10 @@ fn inspect(path: &Path, check_load: bool) -> Result<(), String> {
                 "  Offline VPU{} boot entry {:#010x}, {} load segments, {} ELF zero-fill bytes",
                 core.core, core.entry, core.load_segments, core.zero_fill_bytes
             );
+            println!(
+                "    Local-memory transfer bundle {} bytes",
+                core.local_image.len()
+            );
             for region in &core.regions {
                 println!(
                     "    {} {:#010x}, {} staged bytes",
