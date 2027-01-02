@@ -49,6 +49,20 @@ The [board-bus guide](../board-buses.md) describes the current validation.
 | [test-smi-runtime.py](test-smi-runtime.py) | Exercise the actual SMI get helper against simulated runtime-PM results |
 | [test-smi-sleep.py](test-smi-sleep.py) | Exercise sleep acknowledgements, timeouts and reference preservation with mocked registers |
 
+## Battery and sensor diagnostics
+
+See [battery, thermals and board sensors](../battery-sensors.md) for measured
+results, safety limits and the distinction between raw light and calibrated lux.
+
+| Tool | Function |
+| --- | --- |
+| [check-battery-thermal.py](check-battery-thermal.py) | Read battery, charger, thermal and sleep state. Log without wake alarms or summarize an existing JSON-lines log. |
+| [check-cooling.py](check-cooling.py) | Opt-in passive cooling checks with trip restoration. Leaves critical trips unchanged. |
+| [check-charge-events.py](check-charge-events.py) | Opt-in reversible charging pause to measure charger and gauge notifications. Restores automatic charging. |
+| [test-battery-thermal.py](test-battery-thermal.py) | 22 host tests for units, elapsed time, exclusions, event parsing and restoration. |
+| [test-nanohub.py](test-nanohub.py) | Compile and exercise the actual kernel NanoHub decoder and IIO callback, with optional sanitizers. |
+| [check-nanohub.py](check-nanohub.py) | Read 80 live sets of the four RGBW words, compare the legacy light alias and check inertial and magnetic access. |
+
 ## Build helpers
 
 | Source | Responsibility |

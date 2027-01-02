@@ -240,6 +240,12 @@ files under the workspace's `.work/usb-disconnect-tests` directory.
 
 ## Charger status
 
+The [battery and sensor checks](battery-sensors.md) cover charge-event
+latency, all ten CPU/GPU cooling paths and the later unplugged s2idle
+observation. The latter recorded 945.8 seconds suspended without a
+suspend failure. Its reconnecting endpoint prevents a reliable standby
+energy estimate.
+
 The battery status follows the MP2650 input and charge phase. Signed pack
 current remains an independent reading. Charging pause restores automatic
 charging before suspend, on invalid battery readings and on expiry. The

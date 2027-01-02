@@ -32,6 +32,8 @@ for measurements and limits.
 - [Bottom speaker and main microphone](phonewave.md#check-the-speaker-and-microphone) with automatic speaker EQ and peak limiting
 - [Native GPS L1](gnss.md) in Denial Settings and GeoClue through dmail on diagnostic 207
 - Accelerometer and gyroscope readings on demand
+- [Calibrated compass heading and battery/thermal control](battery-sensors.md)
+- Fixed identified startup lockups in Wi-Fi notification handling and CPU clock switching
 - [All five camera sensors](camera.md) deliver previews at about 30 fps and full-mode JPEGs
 - Hardware JPEG encoding and decoding, plus video engine power cycling
 - [GPIO, pin control and all nine enabled AP I²C buses](board-buses.md)
@@ -43,12 +45,10 @@ for measurements and limits.
 | --- | --- | --- |
 | Camera experience | Five sensors, main autofocus, reduced-resolution rear preview at 60 fps, full 64 MP main capture | Visual colour/noise checks, 64 MP startup validation, longer recording, selfie processing and portrait calls |
 | [Hardware video encoding](video.md) | H.264 Baseline and HEVC Main each passed 366 frames on diagnostic build 156 | Only 320 × 256 keyframes so far. Other sizes, inter frames and app integration remain open. Releases 11 and 12 omit this driver. |
-| Startup stability | Fixed a Wi-Fi lockup and shortened the CPU clock switch during Droidloom startup. | Verify long-term stability. Earlier freezes lack a backtrace from the affected CPU. |
 | Power characterization | CPU idle, VCORE scaling and supported suspend-to-idle | Battery life measurements and automatic per-chip voltage tuning remain open. |
-| Battery and thermals | Input-change notifications, charge-state reporting and reversible charging pause, cooling response on all ten CPU and GPU zones | Sustained load and battery life tests |
 | Other audio paths | Built-in media playback and recording work together | Individual earpiece, secondary microphone and wired headset routes need separate checks |
 | [USB](usb.md) | USB network, serial console and read-only storage. Hub, mouse and keyboard input observed. Owner confirms mouse operation in both orientations on diagnostic 203. Raw HID interfaces bind on diagnostic 204 without the no-listeners warning. | Longer CC2 attachment, storage transfers and a daily-use OTG release |
-| Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
+| [Ambient light](battery-sensors.md#ambient-light-and-colour-data) | Raw response and native sensor-service delivery | Calibrated lux and automatic brightness |
 | [Additional GNSS capabilities](gnss.md) | GPS L1 positioning, on-demand power control and intermittent L5 signal reports | Sustained L5 tracking, dual-band positioning, reference accuracy, suspend and release validation |
 
 ### 🔴 Not working
@@ -80,6 +80,7 @@ that still have Android userdata.
 | See measurements, limitations and the boot history | [Hardware results](hardware.md) |
 | Trace LK handoff, board selection and driver ownership | [Kernel architecture](architecture.md) |
 | Select a DRAM speed, adjust voltage or restore defaults | [Power controls](power.md) |
+| Check battery, thermals, compass and light | [Battery and sensors](battery-sensors.md) |
 | Reproduce GPIO, I²C, clock, SMI and CMDQ checks | [Board buses](board-buses.md) |
 | Test VENC0 and check the decoder status | [Hardware video](video.md) |
 | Compare the two display paths or check refresh rates | [Display port](display-port.md) |
