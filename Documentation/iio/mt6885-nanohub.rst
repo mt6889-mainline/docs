@@ -26,6 +26,10 @@ firmware supplies the names, so another production run may differ.
   heading requires calibration for local magnetic interference and tilt
   compensation.
 * ``in_illuminance_raw`` is the first word of the TCS3701 RGBW report.
+  The same report is available through ``in_intensity0_raw`` through
+  ``in_intensity3_raw``, indexed by firmware word, with matching labels.
+  All four reads share the existing 100 ms sample cache. The physical colour
+  mapping is unverified, so these attributes do not claim wavelength or lux.
   Its response can depend on display brightness. Conversion to lux needs
   the panel and sensor calibration used by the Android light fusion code.
 
