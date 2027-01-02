@@ -34,6 +34,8 @@ for measurements and limits.
 - Accelerometer and gyroscope readings on demand
 - [All five camera sensors](camera.md) deliver previews at about 30 fps and full-mode JPEGs
 - Hardware JPEG encoding and decoding, plus video engine power cycling
+- [GPIO, pin control and all nine enabled AP I²C buses](board-buses.md)
+- [Clock providers, seven SMI arbiters and both CMDQ engines](board-buses.md)
 
 ### 🟡 Partially working
 
@@ -48,8 +50,6 @@ for measurements and limits.
 | [USB](usb.md) | USB network, serial console and read-only storage. Hub, mouse and keyboard input observed. Owner confirms mouse operation in both orientations on diagnostic 203. Raw HID interfaces bind on diagnostic 204 without the no-listeners warning. | Longer CC2 attachment, storage transfers and a daily-use OTG release |
 | Compass and light | Raw magnetic field and light readings | Reliable heading, lux conversion and automatic brightness |
 | [Additional GNSS capabilities](gnss.md) | GPS L1 positioning, on-demand power control and intermittent L5 signal reports | Sustained L5 tracking, dual-band positioning, reference accuracy, suspend and release validation |
-| GPIO, pin control and I²C | Nine AP adapters, touch, volume keys, gauge and actuator transfers | Exercise remaining peripherals |
-| Clocks, SMI and CMDQ | Both mailboxes bind. Video clocks and arbiters cycle on demand. | Verify multimedia command execution under sustained load |
 
 ### 🔴 Not working
 
@@ -80,6 +80,7 @@ that still have Android userdata.
 | See measurements, limitations and the boot history | [Hardware results](hardware.md) |
 | Trace LK handoff, board selection and driver ownership | [Kernel architecture](architecture.md) |
 | Select a DRAM speed, adjust voltage or restore defaults | [Power controls](power.md) |
+| Reproduce GPIO, I²C, clock, SMI and CMDQ checks | [Board buses](board-buses.md) |
 | Test VENC0 and check the decoder status | [Hardware video](video.md) |
 | Compare the two display paths or check refresh rates | [Display port](display-port.md) |
 | Interpret sensor units and calibration | [NanoHub IIO guide](Documentation/iio/mt6885-nanohub.rst) |

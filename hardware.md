@@ -54,13 +54,13 @@ Android was restored and the boot partition hash matched after both runs.
 | Touch and volume keys | Works | Samsung S6SY792 touch and both volume keys delivered events on boot 28. The power key toggled the Denial screen and the user verified wake. |
 | GPU | Works in Denial | Panfrost G77 completed WRITE_VALUE jobs across runtime suspend. The clock and voltage changed between 350 MHz at 625 mV and 836 MHz at 750 mV. PanVK enumerated Mali-G77 MC9. Denial rendered at least 100 Vulkan frames with the G77 model correction. |
 | MDP and video power | Works in timed tests | MDP shuts off at idle and wakes on demand. Both decoder and both encoder clock controllers and all four video SMI larbs passed three runtime PM cycles each on boots 61, 62 and 68. The MDP protection timeouts did not recur. |
-| Clocks and interconnect | Partial | Both GCE mailboxes, two SMI commons and six local arbiters bind. The four codec clocks and four codec arbiters each completed three runtime PM cycles. GCE-M command execution and sustained bandwidth remain unverified. |
+| [Clocks, SMI and CMDQ](board-buses.md) | Works for enabled board hardware | Diagnostic 304 verified 457 clocks with no orphans or enabled zero-rate clocks. Both GCEs completed 10,000 guarded, chained command packets each while nine clock/arbiter devices passed 100 runtime power cycles apiece. All seven SMI arbiters returned restored configuration. Maximum multimedia bandwidth remains uncharacterized. |
 | Hardware JPEG | Works in diagnostics | Boots 77 and 153 each completed two V4L2 round trips at 128 × 128 with opposite luma patterns. |
 | [H.264 and HEVC encoding](video.md) | Partial | On build 156, VENC0 encoded 366 pictures per codec from 320 × 256 NV12. Independent software decoding reproduced both patterns. Only all-intra Baseline and Main modes have been tested. Releases 11 and 12 omit this path. |
 | H.264, HEVC and VP9 decoding | No hardware frames yet | On build 153, the service opened all three decoder sessions, parsed each 8-bit header and closed cleanly. Decoded pixels still need hardware completion and independent checks. |
 | UFS | Works | The ext4 userdata root grew to 220 GiB. The account and display settings survived reboot. |
 | USB | Partial | ACM and a read-only 64 MiB FAT RAM disk enumerate. The host read UNAME.TXT. USB ECM carried a live shell and data. Diagnostic 201 supplies about 5 V and receives mouse and keyboard input with the PHY disconnect threshold set to eleven. Diagnostic 203 rechecks transient MT6360 Ra reports, and the owner confirmed mouse input in both orientations. A 125-second CC1 monitor kept the hub and receiver attached. Diagnostic 204 binds all receiver interfaces with raw HID enabled. Longer CC2 attachment, storage transfers and daily-use release integration remain to be checked. See [USB bring-up](usb.md). |
-| Pinctrl, GPIO and I²C | Partial | Nine AP adapters and all four wrapper clock controllers bind. The touchscreen, battery gauge and AW8697 communicate. AP I²C1 stays off for the sensor hub. I²C10–13 have no confirmed board wiring. |
+| [Pinctrl, GPIO and I²C](board-buses.md) | Works for enabled board hardware | All 227 pin definitions and 2,082 register fields match MT6885. Readback covers 220 physical pins and GPIO v2 covers all 227 lines. Diagnostic 304 completed 900 read-only transactions across nine AP buses with successful kernel completion traces. All 14 expected clients bind. AP I²C1 remains SCP-owned, and I²C10–13 remain unwired in this board description. |
 | Battery and thermals | Partial | The gauge reports pack current, voltage and temperature. The MP2650 reports input voltage, current and health. All ten CPU and GPU zones activated and released cooling in a passive trip test. Sustained load and charge control need validation. |
 | Speaker and microphone | Working in Denial | The listener approved the music profile on boot 131. On boot 132 the EQ and limiter loaded automatically. The TFA9874 bottom speaker and MT6359 main mic ran together at 48 kHz. Both stereo test tones reached the mic through the mono speaker. [Repeat the check](phonewave.md#check-the-speaker-and-microphone). |
 | Other audio paths | Unverified | Voice calls work. The individual earpiece, secondary mic and wired headset routes need separate tests. |
@@ -157,8 +157,8 @@ SRAM stayed 100 to 200 mV above the corresponding processor supply at the
 sampled points. The [power tests](power.md) also verified a temporary
 6250 µV reduction on each CPU cluster, the CCI and the GPU. These readings are
 programmed selectors. Per-die EEM tuning, sustained thermal behavior and
-battery life remain unverified. Deep sleep and charger control remain
-incomplete. Check battery current and charge over time to assess charging.
+battery life remain unverified. Suspend-to-idle is supported and optional suspend-to-RAM experiments are
+paused. Check battery current and charge over time to characterize charging.
 
 ## Boot and display measurements
 

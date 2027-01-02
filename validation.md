@@ -38,6 +38,15 @@ full set. These checks cannot demonstrate that an interrupt has fired.
 An additional case removes the panel and calibration tags and checks that
 the affected devices stay disabled. The test cannot observe the live panel.
 
+## Current board-bus validation
+
+Use the [board-bus guide](board-buses.md) for GPIO and pin-table auditing,
+read-only I²C transactions, SMI register restoration, runtime power cycles
+and execution on both CMDQ engines. It documents diagnostic 304, the
+production fixes and how to remove the temporary test clients from a
+normal image. The older timed-ramdisk checks below remain historical
+regression procedures.
+
 ## Extract one boot
 
 LK can relay the console into the Android `expdb` partition on warm reboot.

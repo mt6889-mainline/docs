@@ -36,6 +36,19 @@ before running it.
 | [extract-log.py](extract-log.py) | Read a 20 MiB expdb file and optionally compare it with an earlier dump | Local |
 | [check-boot.py](check-boot.py) | Read one extracted log. Use `--help` for optional test requirements. | Local |
 
+## Board-bus diagnostics
+
+The [board-bus guide](../board-buses.md) describes the current validation.
+
+| Tool | Function |
+| --- | --- |
+| [check-board-buses.py](check-board-buses.py) | Compare pin tables, inspect live GPIO/I²C/clock bindings and optionally cycle idle video and camera PM devices |
+| [stage-board-test.py](stage-board-test.py) | Temporarily stage [cmdq-selftest.c](cmdq-selftest.c) for one diagnostic build and restore source files afterward |
+| [exercise-board-buses.py](exercise-board-buses.py) | Run bounded private-RAM CMDQ tests on both engines, known I²C reads, SMI configuration checks and optional completion-only tracing |
+| [test-board-buses.py](test-board-buses.py) | Run 23 synthetic parser, live-state fixture and staging tests on the host |
+| [test-smi-runtime.py](test-smi-runtime.py) | Exercise the actual SMI get helper against simulated runtime-PM results |
+| [test-smi-sleep.py](test-smi-sleep.py) | Exercise sleep acknowledgements, timeouts and reference preservation with mocked registers |
+
 ## Build helpers
 
 | Source | Responsibility |
